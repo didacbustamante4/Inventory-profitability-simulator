@@ -68,6 +68,14 @@ Rather than focusing exclusively on cost minimisation, the simulator provides a 
 ## Project Structure
 
 
+## Project Workflow
+### Phase 1 — Data Exploration and Preprocessing
+### Phase 2 
+### Phase 3 
+### Phase 4 
+### Phase 5 
+
+
 ## Extension
 
 
