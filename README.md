@@ -69,11 +69,56 @@ Rather than focusing exclusively on cost minimisation, the simulator provides a 
 
 
 ## Project Workflow
-### Phase 1 — Data Exploration and Preprocessing
-### Phase 2 
-### Phase 3 
-### Phase 4 
-### Phase 5 
+### Phase 1 — Configuration
+- [ ] Read `config/core.toml`
+- [ ] Validate required keys, data types, and allowed values
+- [ ] Resolve relative paths based on the TOML file location
+- [ ] Handle invalid configurations with clear error messages
+- [ ] Validate duration, random seed, costs, and policy parameters
+### Phase 2 - Data Exploration and Preprocessing
+- [ ] Read `products.csv` and `historical_sales.csv`
+- [ ] Check required columns, missing values, and malformed rows
+- [ ] Verify unique product IDs
+- [ ] Validate positive prices/costs and non-negative integer quantities
+- [ ] Validate ISO-formatted dates and references to existing products
+- [ ] Check for duplicate product-date records
+- [ ] Ensure at least 30 consecutive days of data per product within the same date range, including zero-sales days
+- [ ] Stop execution if validation fails and generate `validation_report.txt`
+- [ ] Test intentionally invalid datasets in the `validation/` folder
+
+*We could propose to the professor the use of machine learning-based imputation methods to handle missing values.*
+### Phase 3 - SQL and historical analysis 
+
+- [ ] Design tables for products, sales, simulations, and daily results
+- [ ] Define primary keys, foreign keys, and constraints
+- [ ] Create and initialize the SQLite database
+- [ ] Import validated data using parameterized queries and transactions
+- [ ] Handle repeated imports without duplicating records
+- [ ] Write SQL queries to calculate quantities sold and revenue per product
+- [ ] Write SQL queries to calculate revenue by category using JOINs
+- [ ] Write SQL queries to identify best-selling products within a date range
+- [ ] Write SQL queries to summarize saved simulations
+- [ ] Compare historical summaries with the results in the `checks/` folder
+### Phase 4 - Demand Generation - NumPy
+- [ ] Calculate the average daily demand for each product using historical data
+- [ ] Understand and apply the Poisson distribution
+- [ ] Generate a NumPy matrix of non-negative integers with dimensions days × products
+- [ ] Set a random seed and document the random number generator
+- [ ] Verify matrix shape, product order, and reproducibility
+- [ ] Reuse exactly the same demand data when comparing policies
+
+### Phase 5 - OOP-reordering policy
+- [ ] Define the base class for reorder policies
+- [ ] Implement the Fixed Quantity subclass
+- [ ] Implement the Order-Up-To subclass
+- [ ] Use a strictly less-than threshold, not less-than-or-equal-to
+- [ ] Handle zero-quantity orders and invalid parameters
+- [ ] Verify that the simulation engine can use both classes without duplicating logic
+### Phase 6 - Simulation Engine 
+### Phase 7 - Financial Performance
+### Extension 
+### Output and reporting 
+
 
 
 ## Extension
