@@ -98,15 +98,15 @@ working/, results/   created by the program (gitignored)
 - [x] Handle invalid configurations with clear error messages
 - [x] Validate duration, random seed, costs, and policy parameters
 ### Phase 2 - Data Exploration and Preprocessing
-- [ ] Read `products.csv` and `historical_sales.csv`
-- [ ] Check required columns, missing values, and malformed rows
-- [ ] Verify unique product IDs
-- [ ] Validate positive prices/costs and non-negative integer quantities
-- [ ] Validate ISO-formatted dates and references to existing products
-- [ ] Check for duplicate product-date records
-- [ ] Ensure at least 30 consecutive days of data per product within the same date range, including zero-sales days
-- [ ] Stop execution if validation fails and generate `validation_report.txt`
-- [ ] Test intentionally invalid datasets in the `validation/` folder
+- [x] Read `products.csv` and `historical_sales.csv`
+- [x] Check required columns, missing values, and malformed rows
+- [x] Verify unique product IDs
+- [x] Validate positive prices/costs and non-negative integer quantities
+- [x] Validate ISO-formatted dates and references to existing products
+- [x] Check for duplicate product-date records
+- [x] Ensure at least 30 consecutive days of data per product within the same date range, including zero-sales days
+- [x] Stop execution if validation fails and generate `validation_report.txt`
+- [x] Test intentionally invalid datasets in the `validation/` folder
 
 *We could propose to the professor the use of machine learning-based imputation methods to handle missing values.*
 ### Phase 3 - SQL and historical analysis 
