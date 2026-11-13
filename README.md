@@ -146,6 +146,14 @@ working/, results/   created by the program (gitignored)
 ## Extension
 
 
+## Demand Generation
+
+The mean daily demand of each product is the average of its `units_sold` over the whole historical window. Historical sales are taken to equal demand, because the shop had no stock shortages in that period.
+
+Future demand is drawn from a Poisson distribution with that mean, independently for every day and product. A Poisson draw is a non-negative whole number that varies from day to day around the average, which suits counts of units sold.
+
+The result is an integer array with one row per simulated day and one column per product, in the same order as the means it is given. Random numbers come from `numpy.random.default_rng(seed)`, NumPy's PCG64 generator, with the seed from `[simulation]` in the configuration. The same seed, inputs and NumPy version reproduce the same array. Development and testing used NumPy 2.5.4.
+
 ## Input Files and Rounding
 
 Both CSV files are UTF-8, comma-separated, with one header row. Extra columns are ignored, surrounding whitespace is stripped, and every required value must be present.
@@ -165,14 +173,6 @@ Money is stored as integer cents. An amount with more than two decimals is round
 Every product needs one row per day over the same window of at least 30 consecutive days, including days with zero sales. Each product-date pair may appear once.
 
 If any check fails, nothing is imported or simulated. `validation_report.txt` is rewritten on every run, lists each problem with its file and row, and shows input paths relative to the configuration file.
-
-## Demand Generation
-
-The mean daily demand of each product is the average of its `units_sold` over the whole historical window. Historical sales are taken to equal demand, because the shop had no stock shortages in that period.
-
-Future demand is drawn from a Poisson distribution with that mean, independently for every day and product. A Poisson draw is a non-negative whole number that varies from day to day around the average, which suits counts of units sold.
-
-The result is an integer array with one row per simulated day and one column per product, in the same order as the means it is given. Random numbers come from `numpy.random.default_rng(seed)`, NumPy's PCG64 generator, with the seed from `[simulation]` in the configuration. The same seed, inputs and NumPy version reproduce the same array. Development and testing used NumPy 2.5.4.
 
 ## Installation and Usage
 
