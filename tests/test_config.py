@@ -469,3 +469,13 @@ def test_extension_table_is_ignored_for_core(repo, tmp_path):
 def test_extension_params_is_a_copy_of_plain_dict(repo):
     config = load_config(repo / "config" / "storage.toml")
     assert type(config.extension_params) is dict
+
+
+def test_to_json_records_the_effective_configuration(repo):
+    config = load_config(repo / "config" / "promotion.toml")
+    recorded = json.loads(config.to_json())
+    assert recorded["simulation"] == {"days": 60, "seed": 2026, "currency": "EUR"}
+    assert recorded["costs"]["fixed_per_product_order_cents"] == 100
+    assert recorded["extension"] == "promotion"
+    assert recorded["extension_params"]["product_ids"] == ["P001", "P002"]
+    assert recorded["files"]["products"] == str(config.files.products)

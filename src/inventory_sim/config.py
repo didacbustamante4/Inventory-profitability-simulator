@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import json
 import math
 import tomllib
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -62,6 +63,10 @@ class Config:
     policies: PolicySettings
     extension: str
     extension_params: dict = field(default_factory=dict)
+
+    def to_json(self) -> str:
+        """The effective configuration as JSON text, to be stored with each simulation run."""
+        return json.dumps(asdict(self), default=str, sort_keys=True)
 
 
 def load_config(path: str | Path) -> Config:
