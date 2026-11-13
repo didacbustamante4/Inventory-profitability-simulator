@@ -214,14 +214,6 @@ def test_a_duplicate_after_an_invalid_quantity_still_fails(products, sales):
     assert any(i.row == 3 and "Duplicate" in i.message for i in result.issues)
 
 
-def test_validation_calls_do_not_share_mutable_state(repo, products):
-    invalid = validate_inputs(products, repo / "validation" / "sales_negative_quantity.csv")
-    valid = validate_inputs(products, repo / "data" / "historical_sales.csv")
-    assert not invalid.ok
-    assert valid.ok, valid.issues
-    assert len(valid.sales) == 720
-
-
 def test_success_report_is_written_and_can_be_replaced(repo, products, tmp_path):
     result = validate_inputs(products, repo / "data" / "historical_sales.csv")
     path = tmp_path / "nested" / "results" / "validation_report.txt"

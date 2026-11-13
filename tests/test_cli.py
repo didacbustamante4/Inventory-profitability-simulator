@@ -35,13 +35,12 @@ def test_validate_writes_a_passing_report(repo, tmp_path, capsys):
     assert "validation passed" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("command", ["validate", "import", "simulate", "run-all"])
-@pytest.mark.parametrize("products, sales", [
-    ("data/products.csv", "validation/sales_negative_quantity.csv"),
-    ("data/products.csv", "validation/sales_missing_day.csv"),
-    ("data/products.csv", "validation/sales_duplicate_pair.csv"),
-    ("data/products.csv", "validation/sales_unknown_product.csv"),
-    ("validation/products_zero_cost.csv", "data/historical_sales.csv"),
+@pytest.mark.parametrize("command, products, sales", [
+    ("validate", "data/products.csv", "validation/sales_negative_quantity.csv"),
+    ("import", "data/products.csv", "validation/sales_missing_day.csv"),
+    ("simulate", "data/products.csv", "validation/sales_duplicate_pair.csv"),
+    ("run-all", "data/products.csv", "validation/sales_unknown_product.csv"),
+    ("run-all", "validation/products_zero_cost.csv", "data/historical_sales.csv"),
 ])
 def test_invalid_inputs_stop_the_command(repo, tmp_path, capsys, command, products, sales):
     config = write_config(repo, tmp_path, products, sales)

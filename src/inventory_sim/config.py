@@ -89,15 +89,21 @@ def load_config(path: str | Path) -> Config:
     order_up_to = _table(data, "policies.order_up_to")
     days = _int(simulation, "simulation", "days", 1, MAX_DAYS)
     extension = _choice(_table(data, "extension"), "extension", "selected", EXTENSIONS)
-    params = {}
-    if extension:
-        params = dict(_table(data, extension))
-        _EXTENSION_VALIDATORS[extension](params, days)
+    params = dict(_table(data, extension)) if extension else {}
+    if extension == "promotion":
+        _validate_promotion(params, days)
+    elif extension == "storage":
+        _validate_storage(params)
+    elif extension == "policy_tuning":
+        _validate_policy_tuning(params)
     return Config(
         source_path=source,
-        files=FilePaths(**{key: resolve_path(base_dir, _string(files, "files", key))
-                           for key in ("products", "historical_sales", "database",
-                                       "output_directory")}),
+        files=FilePaths(
+            products=_path(files, base_dir, "products"),
+            historical_sales=_path(files, base_dir, "historical_sales"),
+            database=_path(files, base_dir, "database"),
+            output_directory=_path(files, base_dir, "output_directory"),
+        ),
         simulation=SimulationSettings(
             days=days,
             seed=_int(simulation, "simulation", "seed", 0, MAX_SEED),
@@ -170,6 +176,10 @@ def _string(table: dict[str, Any], where: str, key: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ConfigError(f"{where}.{key} must be a non-empty string, got {value!r}")
     return value
+
+
+def _path(table: dict[str, Any], base_dir: Path, key: str) -> Path:
+    return resolve_path(base_dir, _string(table, "files", key))
 
 
 def _choice(table: dict[str, Any], where: str, key: str, allowed: tuple[str, ...]) -> str:
@@ -247,14 +257,14 @@ def _validate_promotion(table: dict[str, Any], days: int) -> None:
                           f"{MAX_DEMAND_MULTIPLIER}, got {multiplier!r}")
 
 
-def _validate_storage(table: dict[str, Any], days: int) -> None:
+def _validate_storage(table: dict[str, Any]) -> None:
     _int(table, "storage", "capacity_units", 1)
     rules = ("product_id_ascending", "unit_margin_descending")
     _list(table, "storage", "allocation_rules", lambda item: item in rules,
           f"rule names ({', '.join(rules)})", minimum_length=2)
 
 
-def _validate_policy_tuning(table: dict[str, Any], days: int) -> None:
+def _validate_policy_tuning(table: dict[str, Any]) -> None:
     where = "policy_tuning"
     _choice(table, where, "policy", ("fixed_quantity",))
     thresholds = _list(table, where, "thresholds",
@@ -275,13 +285,6 @@ def _validate_policy_tuning(table: dict[str, Any], days: int) -> None:
         raise ConfigError(f"{where}.selection_seed and {where}.evaluation_seed must differ, "
                           f"both are {selection_seed}")
     _choice(table, where, "objective", ("mean_operating_result",))
-
-
-_EXTENSION_VALIDATORS: dict[str, Callable[[dict[str, Any], int], None]] = {
-    "promotion": _validate_promotion,
-    "storage": _validate_storage,
-    "policy_tuning": _validate_policy_tuning,
-}
 
 
 def resolve_path(base_dir: Path, value: str) -> Path:
