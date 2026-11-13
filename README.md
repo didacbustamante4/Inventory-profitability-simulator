@@ -153,13 +153,13 @@ Both CSV files are UTF-8, comma-separated, with one header row. Extra columns ar
 
 | File | Column | Format |
 |---|---|---|
-| `products.csv` | `product_id` | text, unique |
+| `products.csv` | `product_id` | text, unique, not `SHOP` (reserved for shop totals) |
 | | `name`, `category` | text |
-| | `purchase_cost`, `selling_price` | EUR, plain decimal greater than zero, no currency symbol |
-| | `initial_stock` | non-negative integer |
+| | `purchase_cost`, `selling_price` | EUR, plain decimal from 0.01 to 1,000,000.00, no currency symbol |
+| | `initial_stock` | integer from 0 to 1,000,000 |
 | `historical_sales.csv` | `date` | `YYYY-MM-DD` |
 | | `product_id` | must exist in `products.csv` |
-| | `units_sold` | non-negative integer |
+| | `units_sold` | integer from 0 to 1,000,000 |
 
 Money is stored as integer cents. An amount given with more than two decimals, in a CSV file or as the fixed order cost in the configuration, is rounded half up to the nearest cent (`1.235` becomes `1.24`) and no warning is raised. A price or purchase cost that rounds to zero cents is rejected.
 
@@ -168,6 +168,20 @@ The holding cost per unit per day is a rate, so it is kept exact and may be a fr
 Every product needs one row per day over the same window of at least 30 consecutive days, including days with zero sales. Each product-date pair may appear once.
 
 If any check fails, nothing is imported or simulated. `validation_report.txt` is rewritten on every run, lists each problem with its file and row, and shows input paths relative to the configuration file.
+
+## Configuration Limits
+
+The configuration is rejected when a value is outside these limits, which keep runs small and every number within what SQLite can store.
+
+| Setting | Limit |
+|---|---|
+| `simulation.days` | 1 to 3,650 |
+| seeds | 0 to 2^63 - 1 |
+| thresholds, quantities, targets, storage capacity | at most 1,000,000 |
+| costs | 0 to 1,000,000 EUR |
+| `promotion.demand_multiplier` | above 0, at most 100 |
+| `policy_tuning` runs | 1 to 1,000 each |
+| `policy_tuning` grid | at most 100 candidates |
 
 ## Installation and Usage
 
@@ -183,7 +197,17 @@ python -m inventory_sim --config config/core.toml run-all
 # or one step at a time: validate, init-db, import, summary, simulate
 ```
 
-`validate`, `import`, `simulate` and `run-all` check the input CSVs first and write `validation_report.txt` to the configured output directory. Exit codes are 0 for success, 1 for invalid input data and 2 for an invalid configuration.
+`validate`, `import`, `simulate` and `run-all` check the input CSVs first and write `validation_report.txt` to the configured output directory. The selected extension is checked against the catalogue at the same time: promotion product ids must exist, and the storage capacity must cover the total initial stock.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | success |
+| 1 | invalid input data, see `validation_report.txt` |
+| 2 | invalid configuration |
+| 3 | command not implemented yet |
+| 4 | a file could not be read or written |
+
+Developed and tested with Python 3.12 and NumPy 2.5.4.
 
 
 ## Team Contributions

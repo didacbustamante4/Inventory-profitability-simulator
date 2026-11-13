@@ -8,15 +8,16 @@ from inventory_sim.cli import main
 
 
 def write_config(repo, tmp_path, products="data/products.csv",
-                 sales="data/historical_sales.csv"):
+                 sales="data/historical_sales.csv", name="core", edits=()):
     shutil.copy(repo / products, tmp_path / "products.csv")
     shutil.copy(repo / sales, tmp_path / "sales.csv")
-    text = (repo / "config" / "core.toml").read_text(encoding="utf-8")
+    text = (repo / "config" / f"{name}.toml").read_text(encoding="utf-8")
     for old, new in [
         ("../data/products.csv", "products.csv"),
         ("../data/historical_sales.csv", "sales.csv"),
         ("../working/inventory.sqlite", "working/inventory.sqlite"),
-        ("../results/core", "results"),
+        (f"../results/{name}", "results"),
+        *edits,
     ]:
         assert old in text
         text = text.replace(old, new)
@@ -63,5 +64,33 @@ def test_report_paths_are_relative_to_the_config_file(repo, tmp_path):
 @pytest.mark.parametrize("command", ["init-db", "summary"])
 def test_commands_without_input_files_skip_validation(repo, tmp_path, command):
     config = write_config(repo, tmp_path, sales="validation/sales_negative_quantity.csv")
-    assert main(["--config", str(config), command]) == 0
+    assert main(["--config", str(config), command]) == 3
     assert not (tmp_path / "results").exists()
+
+
+@pytest.mark.parametrize("name, edit, expected", [
+    ("promotion", ('["P001", "P002"]', '["P001", "NOPE"]'), "not in the catalogue: NOPE"),
+    ("storage", ("capacity_units = 300", "capacity_units = 100"),
+     "100 is below the total initial stock 270"),
+])
+def test_extension_settings_that_do_not_fit_the_catalogue_fail(repo, tmp_path, name, edit,
+                                                                expected):
+    config = write_config(repo, tmp_path, name=name, edits=[edit])
+    assert main(["--config", str(config), "validate"]) == 1
+    report = (tmp_path / "results" / "validation_report.txt").read_text(encoding="utf-8")
+    assert "Status: FAIL" in report
+    assert "- config.toml: " in report
+    assert expected in report
+
+
+@pytest.mark.parametrize("name", ["promotion", "storage", "policy_tuning"])
+def test_shipped_extension_configs_pass_validation(repo, tmp_path, name):
+    config = write_config(repo, tmp_path, name=name)
+    assert main(["--config", str(config), "validate"]) == 0
+
+
+def test_unusable_output_directory_is_reported_without_a_traceback(repo, tmp_path, capsys):
+    (tmp_path / "blocked").write_text("not a directory", encoding="utf-8")
+    config = write_config(repo, tmp_path, edits=[('"results"', '"blocked"')])
+    assert main(["--config", str(config), "validate"]) == 4
+    assert "file error" in capsys.readouterr().err

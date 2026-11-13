@@ -173,3 +173,39 @@ def test_bom_and_extra_named_columns_are_supported(catalogue):
     result = check(catalogue)
     assert result.ok, result.issues
     assert len(result.products) == 1
+
+
+@pytest.mark.parametrize("stock", ["1000001", "9" * 25, "9" * 5000])
+def test_stock_above_the_limit_is_rejected(catalogue, stock):
+    write_catalogue(catalogue, [with_value("initial_stock", stock)])
+    result = check(catalogue)
+    assert not result.products
+    assert "initial_stock" in result.issues[0].message
+    assert "must be at most 1000000" in result.issues[0].message
+    assert len(result.issues[0].message) < 120
+
+
+@pytest.mark.parametrize("column", ["purchase_cost", "selling_price"])
+@pytest.mark.parametrize("money", ["1000000.01", "9" * 12, "9" * 400])
+def test_money_above_the_limit_is_rejected(catalogue, column, money):
+    write_catalogue(catalogue, [with_value(column, money)])
+    result = check(catalogue)
+    assert not result.products
+    assert f"{column}:" in result.issues[0].message
+    assert "must be at most 1000000.00" in result.issues[0].message
+
+
+def test_values_at_the_limits_are_accepted(catalogue):
+    write_catalogue(catalogue, [["P001", "Notebook", "Stationery", "999999.99", "1000000.00",
+                                 "1000000"]])
+    result = check(catalogue)
+    assert result.ok, result.issues
+    assert result.products["P001"].selling_price_cents == 100_000_000
+    assert result.products["P001"].initial_stock == 1_000_000
+
+
+def test_the_whole_shop_key_cannot_be_a_product_id(catalogue):
+    write_catalogue(catalogue, [with_value("product_id", "SHOP")])
+    result = check(catalogue)
+    assert not result.products
+    assert "reserved" in result.issues[0].message

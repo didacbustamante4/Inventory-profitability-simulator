@@ -12,6 +12,13 @@ from typing import Any
 from inventory_sim.money import to_cents
 
 EXTENSIONS = ("", "promotion", "storage", "policy_tuning")
+MAX_DAYS = 3650
+MAX_UNITS = 1_000_000
+MAX_SEED = 2**63 - 1
+MAX_RUNS = 1000
+MAX_GRID_CANDIDATES = 100
+MAX_COST_EUR = 1_000_000
+MAX_DEMAND_MULTIPLIER = 100
 
 
 class ConfigError(ValueError):
@@ -80,7 +87,7 @@ def load_config(path: str | Path) -> Config:
     costs = _table(data, "costs")
     fixed_quantity = _table(data, "policies.fixed_quantity")
     order_up_to = _table(data, "policies.order_up_to")
-    days = _int(simulation, "simulation", "days", 1)
+    days = _int(simulation, "simulation", "days", 1, MAX_DAYS)
     extension = _choice(_table(data, "extension"), "extension", "selected", EXTENSIONS)
     params = {}
     if extension:
@@ -93,7 +100,7 @@ def load_config(path: str | Path) -> Config:
                                        "output_directory")}),
         simulation=SimulationSettings(
             days=days,
-            seed=_int(simulation, "simulation", "seed", 0),
+            seed=_int(simulation, "simulation", "seed", 0, MAX_SEED),
             currency=_string(simulation, "simulation", "currency")
             if "currency" in simulation else "EUR",
         ),
@@ -110,8 +117,7 @@ def load_config(path: str | Path) -> Config:
 
 def _read_toml(source: Path) -> dict[str, Any]:
     try:
-        with source.open("rb") as handle:
-            return tomllib.load(handle)
+        return tomllib.loads(source.read_text(encoding="utf-8-sig"))
     except OSError as exc:
         raise ConfigError(f"cannot read configuration file {source}: {exc.strerror}") from exc
     except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
@@ -141,11 +147,14 @@ def _is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def _int(table: dict[str, Any], where: str, key: str, minimum: int) -> int:
+def _int(table: dict[str, Any], where: str, key: str, minimum: int,
+         maximum: int = MAX_UNITS) -> int:
     value = _value(table, where, key)
     if not _is_int(value) or value < minimum:
         kind = "a positive" if minimum == 1 else "a non-negative"
         raise ConfigError(f"{where}.{key} must be {kind} integer, got {value!r}")
+    if value > maximum:
+        raise ConfigError(f"{where}.{key} must be at most {maximum}, got {value!r}")
     return value
 
 
@@ -188,6 +197,8 @@ def _non_negative(table: dict[str, Any], where: str, key: str) -> float:
     value = _number(table, where, key)
     if value < 0:
         raise ConfigError(f"{where}.{key} must be non-negative, got {value!r}")
+    if value > MAX_COST_EUR:
+        raise ConfigError(f"{where}.{key} must be at most {MAX_COST_EUR}, got {value!r}")
     return value
 
 
@@ -231,9 +242,9 @@ def _validate_promotion(table: dict[str, Any], days: int) -> None:
         raise ConfigError(f"promotion.discount_fraction must be at least 0 and below 1, "
                           f"got {discount!r}")
     multiplier = _number(table, "promotion", "demand_multiplier")
-    if multiplier <= 0:
-        raise ConfigError(f"promotion.demand_multiplier must be greater than 0, "
-                          f"got {multiplier!r}")
+    if not 0 < multiplier <= MAX_DEMAND_MULTIPLIER:
+        raise ConfigError(f"promotion.demand_multiplier must be greater than 0 and at most "
+                          f"{MAX_DEMAND_MULTIPLIER}, got {multiplier!r}")
 
 
 def _validate_storage(table: dict[str, Any], days: int) -> None:
@@ -246,14 +257,20 @@ def _validate_storage(table: dict[str, Any], days: int) -> None:
 def _validate_policy_tuning(table: dict[str, Any], days: int) -> None:
     where = "policy_tuning"
     _choice(table, where, "policy", ("fixed_quantity",))
-    _list(table, where, "thresholds", lambda item: _is_int(item) and item >= 0,
-          "distinct non-negative integers")
-    _list(table, where, "quantities", lambda item: _is_int(item) and item >= 1,
-          "distinct positive integers")
-    _int(table, where, "selection_runs", 1)
-    _int(table, where, "evaluation_runs", 1)
-    selection_seed = _int(table, where, "selection_seed", 0)
-    evaluation_seed = _int(table, where, "evaluation_seed", 0)
+    thresholds = _list(table, where, "thresholds",
+                       lambda item: _is_int(item) and 0 <= item <= MAX_UNITS,
+                       f"distinct integers from 0 to {MAX_UNITS}")
+    quantities = _list(table, where, "quantities",
+                       lambda item: _is_int(item) and 1 <= item <= MAX_UNITS,
+                       f"distinct integers from 1 to {MAX_UNITS}")
+    candidates = len(thresholds) * len(quantities)
+    if candidates > MAX_GRID_CANDIDATES:
+        raise ConfigError(f"{where} grid has {candidates} candidates, "
+                          f"at most {MAX_GRID_CANDIDATES} are allowed")
+    _int(table, where, "selection_runs", 1, MAX_RUNS)
+    _int(table, where, "evaluation_runs", 1, MAX_RUNS)
+    selection_seed = _int(table, where, "selection_seed", 0, MAX_SEED)
+    evaluation_seed = _int(table, where, "evaluation_seed", 0, MAX_SEED)
     if selection_seed == evaluation_seed:
         raise ConfigError(f"{where}.selection_seed and {where}.evaluation_seed must differ, "
                           f"both are {selection_seed}")
@@ -269,5 +286,7 @@ _EXTENSION_VALIDATORS: dict[str, Callable[[dict[str, Any], int], None]] = {
 
 def resolve_path(base_dir: Path, value: str) -> Path:
     """Resolve a path relative to the configuration file's directory."""
+    if "\0" in value:
+        raise ConfigError(f"path {value!r} contains a NUL character")
     candidate = Path(value)
     return candidate if candidate.is_absolute() else (base_dir / candidate).resolve()

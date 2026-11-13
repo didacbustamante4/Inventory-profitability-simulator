@@ -5,11 +5,14 @@ import sys
 from collections.abc import Sequence
 
 from inventory_sim.config import Config, ConfigError, load_config
-from inventory_sim.validation import validate_inputs, write_validation_report
+from inventory_sim.validation import check_extension, validate_inputs, write_validation_report
 
 COMMANDS = ("validate", "init-db", "import", "summary", "simulate", "run-all")
 VALIDATED_COMMANDS = ("validate", "import", "simulate", "run-all")
 EXIT_VALIDATION_FAILED = 1
+EXIT_CONFIG_ERROR = 2
+EXIT_NOT_IMPLEMENTED = 3
+EXIT_FILE_ERROR = 4
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -23,6 +26,8 @@ def build_parser() -> argparse.ArgumentParser:
 def check_inputs(config: Config) -> bool:
     """Validate the input CSVs, write validation_report.txt and return whether they passed."""
     result = validate_inputs(config.files.products, config.files.historical_sales)
+    if result.sales_checked:
+        check_extension(result, config.source_path, config.extension, config.extension_params)
     report = config.files.output_directory / "validation_report.txt"
     write_validation_report(result, report, relative_to=config.source_path.parent)
     if result.ok:
@@ -41,14 +46,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             return EXIT_VALIDATION_FAILED
         if args.command == "validate":
             return 0
-        print(f"{args.command}: not wired yet (config {config.source_path})")
-        return 0
+        raise NotImplementedError(args.command)
     except ConfigError as exc:
         print(f"configuration error: {exc}", file=sys.stderr)
-        return 2
+        return EXIT_CONFIG_ERROR
     except NotImplementedError as exc:
         print(f"not implemented yet: {exc}", file=sys.stderr)
-        return 3
+        return EXIT_NOT_IMPLEMENTED
+    except OSError as exc:
+        print(f"file error: {exc}", file=sys.stderr)
+        return EXIT_FILE_ERROR
 
 
 if __name__ == "__main__":

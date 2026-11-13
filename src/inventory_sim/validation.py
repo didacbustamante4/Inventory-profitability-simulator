@@ -6,15 +6,17 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from inventory_sim.money import to_cents
+from inventory_sim.money import format_cents, to_cents
 
 PRODUCT_COLUMNS = ("product_id", "name", "category", "purchase_cost",
                    "selling_price", "initial_stock")
 SALES_COLUMNS = ("date", "product_id", "units_sold")
 MIN_HISTORY_DAYS = 30
+MAX_QUANTITY = 1_000_000
+MAX_MONEY_CENTS = 100_000_000
+SHOP_KEY = "SHOP"
 
 
 @dataclass(frozen=True)
@@ -58,27 +60,34 @@ class ValidationResult:
     seen_pairs: set[tuple[date, str]] = field(default_factory=set)
     products_path: Path | None = None
     sales_path: Path | None = None
+    sales_checked: bool = False
 
     @property
     def ok(self) -> bool:
         return not self.issues
 
 
+def _shown(text: str) -> str:
+    return repr(text if len(text) <= 30 else text[:30] + "...")
+
+
+def _quantity(text: str, column: str) -> int:
+    if re.fullmatch(r"[0-9]+", text) is None:
+        raise ValueError(f"{column}: {_shown(text)} must be a non-negative integer")
+    if len(text.lstrip("0")) > 7 or int(text) > MAX_QUANTITY:
+        raise ValueError(f"{column}: {_shown(text)} must be at most {MAX_QUANTITY}")
+    return int(text)
+
+
 def _positive_money_cents(text: str, column: str) -> int:
-    """Parse positive decimal money, rounding half up to integer cents."""
     if re.fullmatch(r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", text) is None:
-        raise ValueError(f"{column}: {text!r} must be a positive decimal amount")
-    try:
-        amount = Decimal(text)
-        if not amount.is_finite() or amount <= 0:
-            raise ValueError
-        cents = to_cents(text)
-    except (InvalidOperation, ValueError, OverflowError):
-        raise ValueError(
-            f"{column}: {text!r} must be a positive decimal amount"
-        ) from None
+        raise ValueError(f"{column}: {_shown(text)} must be a positive decimal amount")
+    whole_digits = len(text.split(".")[0].lstrip("0"))
+    if whole_digits > 7 or to_cents(text) > MAX_MONEY_CENTS:
+        raise ValueError(f"{column}: {_shown(text)} must be at most {format_cents(MAX_MONEY_CENTS)}")
+    cents = to_cents(text)
     if cents == 0:
-        raise ValueError(f"{column}: {text!r} rounds to zero cents")
+        raise ValueError(f"{column}: {_shown(text)} must be at least 0.01 after rounding")
     return cents
 
 
@@ -152,11 +161,12 @@ def read_products(path: Path, result: ValidationResult) -> None:
             issue(line, message)
             continue
 
+        if product_id == SHOP_KEY:
+            issue(line, f"product_id {SHOP_KEY!r} is reserved for the whole-shop totals")
+            continue
+
         try:
-            stock_text = values["initial_stock"]
-            if re.fullmatch(r"[0-9]+", stock_text) is None:
-                raise ValueError(f"initial_stock: {stock_text!r} must be a non-negative integer")
-            stock = int(stock_text)
+            stock = _quantity(values["initial_stock"], "initial_stock")
             purchase_cost = _positive_money_cents(values["purchase_cost"], "purchase_cost")
             selling_price = _positive_money_cents(values["selling_price"], "selling_price")
         except ValueError as exc:
@@ -177,6 +187,7 @@ def read_sales(path: Path, result: ValidationResult) -> None:
     """Parse historical_sales.csv into result.sales, recording any issues."""
     path = Path(path)
     result.sales_path = path
+    result.sales_checked = True
     seen_pairs = result.seen_pairs
     seen_pairs.update((sale.sale_date, sale.product_id) for sale in result.sales)
 
@@ -209,13 +220,10 @@ def read_sales(path: Path, result: ValidationResult) -> None:
             issue(line, f"Unknown product_id: {product_id!r}")
             continue
 
-        quantity_text = values["units_sold"]
         try:
-            if re.fullmatch(r"[0-9]+", quantity_text) is None:
-                raise ValueError
-            quantity = int(quantity_text)
-        except ValueError:
-            issue(line, f"units_sold: {quantity_text!r} must be a non-negative integer")
+            quantity = _quantity(values["units_sold"], "units_sold")
+        except ValueError as exc:
+            issue(line, str(exc))
             continue
 
         result.sales.append(SaleRecord(sale_date, product_id, quantity))
@@ -288,6 +296,23 @@ def validate_inputs(products_path: Path, sales_path: Path) -> ValidationResult:
     return result
 
 
+def check_extension(result: ValidationResult, config_path: Path, extension: str,
+                    params: dict) -> None:
+    """Record issues where the selected extension's settings do not fit the catalogue."""
+    message = None
+    if extension == "promotion":
+        unknown = sorted(set(params["product_ids"]) - set(result.products))
+        if unknown:
+            message = f"promotion.product_ids are not in the catalogue: {', '.join(unknown)}"
+    elif extension == "storage":
+        stock = sum(product.initial_stock for product in result.products.values())
+        if stock > params["capacity_units"]:
+            message = (f"storage.capacity_units {params['capacity_units']} is below "
+                       f"the total initial stock {stock}")
+    if message:
+        result.issues.append(ValidationIssue(str(config_path), None, message))
+
+
 def _display_path(path: str | Path, base: Path | None) -> str:
     if base is None:
         return str(path)
@@ -310,7 +335,10 @@ def write_validation_report(result: ValidationResult, path: Path,
         if result.sales_path is not None:
             stream.write(f"Sales file: {_display_path(result.sales_path, relative_to)}\n")
         stream.write(f"Valid product rows parsed: {len(result.products)}\n")
-        stream.write(f"Valid sales rows parsed: {len(result.sales)}\n")
+        if result.sales_checked:
+            stream.write(f"Valid sales rows parsed: {len(result.sales)}\n")
+        else:
+            stream.write("Sales file not checked because the catalogue is invalid\n")
         stream.write(f"Issues: {len(result.issues)}\n\n")
         if result.ok:
             stream.write("All input checks passed.\n")

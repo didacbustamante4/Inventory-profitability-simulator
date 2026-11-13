@@ -8,6 +8,7 @@ import pytest
 from inventory_sim.validation import (
     SALES_COLUMNS,
     ValidationResult,
+    check_extension,
     read_products,
     read_sales,
     validate_inputs,
@@ -254,3 +255,47 @@ def test_report_paths_can_be_relative_to_a_directory(repo, products, tmp_path):
     assert "Products file: ../data/products.csv\n" in text
     assert "- ../validation/sales_negative_quantity.csv, row 2:" in text
     assert str(repo) not in text
+
+
+@pytest.mark.parametrize("value", ["1000001", "9" * 30])
+def test_quantities_above_the_limit_are_rejected(products, sales, value):
+    result = read_rows(products, sales, [["2026-01-01", "P001", value]])
+    assert result.sales == []
+    assert "units_sold" in result.issues[0].message
+    assert "must be at most 1000000" in result.issues[0].message
+
+
+def test_quantity_at_the_limit_is_accepted(products, sales):
+    result = read_rows(products, sales, [["2026-01-01", "P001", "1000000"]])
+    assert result.ok, result.issues
+    assert result.sales[0].units_sold == 1_000_000
+
+
+def test_report_says_when_sales_were_not_checked(repo, tmp_path):
+    result = validate_inputs(repo / "validation" / "products_zero_cost.csv",
+                             repo / "data" / "historical_sales.csv")
+    path = tmp_path / "validation_report.txt"
+    write_validation_report(result, path)
+    text = path.read_text(encoding="utf-8")
+    assert "Sales file not checked because the catalogue is invalid" in text
+    assert "Valid sales rows parsed" not in text
+
+
+@pytest.mark.parametrize("extension, params, expected", [
+    ("promotion", {"product_ids": ["P001", "P002"]}, None),
+    ("promotion", {"product_ids": ["P001", "NOPE", "ALSO"]}, "not in the catalogue: ALSO, NOPE"),
+    ("storage", {"capacity_units": 270}, None),
+    ("storage", {"capacity_units": 269}, "269 is below the total initial stock 270"),
+    ("policy_tuning", {}, None),
+    ("", {}, None),
+])
+def test_extension_settings_are_checked_against_the_catalogue(repo, products, extension, params,
+                                                              expected):
+    result = validate_inputs(products, repo / "data" / "historical_sales.csv")
+    check_extension(result, repo / "config" / "x.toml", extension, params)
+    if expected is None:
+        assert result.ok, result.issues
+    else:
+        assert len(result.issues) == 1
+        assert expected in result.issues[0].message
+        assert result.issues[0].file == str(repo / "config" / "x.toml")
