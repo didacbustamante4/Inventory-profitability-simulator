@@ -77,6 +77,7 @@ src/inventory_sim/
   config.py      Phase 1  load + validate TOML
   validation.py  Phase 2  CSV checks, validation_report.txt
   money.py       Shared   cents conversion, rounding and formatting
+  models.py      Shared   Product and SaleRecord records
   database.py    Phase 3  SQLite connection, imports, saved runs (schema.sql)
   queries.py     Phase 3  the four required SQL summaries
   demand.py      Phase 4  Poisson demand with NumPy
@@ -220,7 +221,7 @@ python -m inventory_sim --config config/core.toml run-all
 # or one step at a time: validate, init-db, import, summary, simulate
 ```
 
-`validate`, `import`, `simulate` and `run-all` check the input CSVs first and write `validation_report.txt` to the configured output directory. With the promotion extension selected, the promoted product ids must also exist in the catalogue.
+`validate`, `import`, `simulate` and `run-all` check the input CSVs first and write `validation_report.txt` to the configured output directory. With the promotion extension selected, the promoted product ids must also exist in the catalogue, and the discounted price of each promoted product must not fall below its purchase cost.
 
 | Exit code | Meaning |
 |---|---|

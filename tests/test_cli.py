@@ -86,3 +86,12 @@ def test_unusable_output_directory_is_reported_without_a_traceback(repo, tmp_pat
     config = write_config(repo, tmp_path, edits=[('"results"', '"blocked"')])
     assert main(["--config", str(config), "validate"]) == 4
     assert "file error" in capsys.readouterr().err
+
+
+def test_promotion_discount_below_purchase_cost_fails_validation(repo, tmp_path):
+    config = write_config(repo, tmp_path, name="promotion",
+                          edits=[("discount_fraction = 0.10", "discount_fraction = 0.70")])
+    assert main(["--config", str(config), "validate"]) == 1
+    report = (tmp_path / "results" / "validation_report.txt").read_text(encoding="utf-8")
+    assert "takes the price of 'P001' to 0.75, below its purchase cost 1.20" in report
+    assert "takes the price of 'P002' to 0.24, below its purchase cost 0.30" in report

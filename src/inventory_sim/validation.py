@@ -9,7 +9,8 @@ from functools import partial
 from datetime import date, timedelta
 from pathlib import Path
 
-from inventory_sim.money import format_cents, to_cents
+from inventory_sim.models import Product, SaleRecord
+from inventory_sim.money import discounted_cents, format_cents, to_cents
 
 PRODUCT_COLUMNS = ("product_id", "name", "category", "purchase_cost",
                    "selling_price", "initial_stock")
@@ -18,32 +19,6 @@ MIN_HISTORY_DAYS = 30
 MAX_QUANTITY = 1_000_000
 MAX_MONEY_CENTS = 100_000_000
 SHOP_KEY = "SHOP"
-
-
-@dataclass(frozen=True)
-class Product:
-    """A row of products.csv, with money in integer cents."""
-
-    product_id: str
-    name: str
-    category: str
-    purchase_cost_cents: int
-    selling_price_cents: int
-    initial_stock: int
-
-    @property
-    def unit_margin_cents(self) -> int:
-        """Selling price minus purchase cost."""
-        return self.selling_price_cents - self.purchase_cost_cents
-
-
-@dataclass(frozen=True)
-class SaleRecord:
-    """A row of historical_sales.csv."""
-
-    sale_date: date
-    product_id: str
-    units_sold: int
 
 
 @dataclass(frozen=True)
@@ -292,11 +267,22 @@ def validate_inputs(products_path: Path, sales_path: Path) -> ValidationResult:
 def check_extension(result: ValidationResult, config_path: Path, extension: str,
                     params: dict) -> None:
     """Record issues where the selected extension's settings do not fit the catalogue."""
-    if extension == "promotion":
-        unknown = sorted(set(params["product_ids"]) - set(result.products))
-        if unknown:
-            result.add_issue(config_path, None,
-                             f"promotion.product_ids are not in the catalogue: {', '.join(unknown)}")
+    if extension != "promotion":
+        return
+    unknown = sorted(set(params["product_ids"]) - set(result.products))
+    if unknown:
+        result.add_issue(config_path, None,
+                         f"promotion.product_ids are not in the catalogue: {', '.join(unknown)}")
+    for product_id in sorted(set(params["product_ids"]) & set(result.products)):
+        product = result.products[product_id]
+        price = discounted_cents(product.selling_price_cents, params["discount_fraction"])
+        if price < product.purchase_cost_cents:
+            result.add_issue(
+                config_path, None,
+                f"promotion.discount_fraction takes the price of {product_id!r} to "
+                f"{format_cents(price)}, below its purchase cost "
+                f"{format_cents(product.purchase_cost_cents)}",
+            )
 
 
 def _display_path(path: str | Path, base: Path | None) -> str:

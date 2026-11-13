@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-from decimal import Decimal
-
 import numpy as np
 
-from inventory_sim.money import round_cents
+from inventory_sim.money import discounted_cents
 
 
 def _promoted_rows(days: int, start_day: int, end_day: int) -> slice:
@@ -43,6 +41,6 @@ def promotion_prices(selling_price_cents: np.ndarray, days: int, product_mask: n
     rows = _promoted_rows(days, start_day, end_day)
     base = np.asarray(selling_price_cents, dtype=np.int64)
     prices = np.tile(base, (days, 1))
-    kept = 1 - Decimal(str(discount_fraction))
-    prices[rows, product_mask] = [round_cents(int(price) * kept) for price in base[product_mask]]
+    prices[rows, product_mask] = [discounted_cents(int(price), discount_fraction)
+                                  for price in base[product_mask]]
     return prices
