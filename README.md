@@ -220,7 +220,7 @@ python -m inventory_sim --config config/core.toml run-all
 # or one step at a time: validate, init-db, import, summary, simulate
 ```
 
-`validate`, `import`, `simulate` and `run-all` check the input CSVs first and write `validation_report.txt` to the configured output directory. With the promotion extension selected, the promoted product ids must also exist in the catalogue.
+`validate`, `import`, `simulate` and `run-all` check the input CSVs first and write `validation_report.txt` to the configured output directory. With the promotion extension selected, the promoted product ids must also exist in the catalogue, and the discounted price of each promoted product must not fall below its purchase cost.
 
 | Exit code | Meaning |
 |---|---|
