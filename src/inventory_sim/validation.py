@@ -5,6 +5,7 @@ import os
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from functools import partial
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -66,6 +67,9 @@ class ValidationResult:
     def ok(self) -> bool:
         return not self.issues
 
+    def add_issue(self, file: str | Path, row: int | None, message: str) -> None:
+        self.issues.append(ValidationIssue(str(file), row, message))
+
 
 def _shown(text: str) -> str:
     return repr(text if len(text) <= 30 else text[:30] + "...")
@@ -95,10 +99,7 @@ def _read_rows(path: Path, required: tuple[str, ...], result: ValidationResult,
                noun: str, empty_message: str) -> Iterator[tuple[int, dict[str, str]]]:
     """Yield (line, stripped required values) for each well-formed row, recording issues."""
     reader = None
-
-    def issue(row: int | None, message: str) -> None:
-        result.issues.append(ValidationIssue(str(path), row, message))
-
+    issue = partial(result.add_issue, path)
     try:
         with path.open(encoding="utf-8-sig", newline="") as stream:
             reader = csv.DictReader(stream, strict=True)
@@ -142,11 +143,8 @@ def read_products(path: Path, result: ValidationResult) -> None:
     """Parse products.csv into result.products, recording any issues."""
     path = Path(path)
     result.products_path = path
-    seen_ids = set(result.products)
-
-    def issue(row: int, message: str) -> None:
-        result.issues.append(ValidationIssue(str(path), row, message))
-
+    seen_ids = set()
+    issue = partial(result.add_issue, path)
     rows = _read_rows(path, PRODUCT_COLUMNS, result, "catalogue",
                       "Catalogue must contain at least one product")
     for line, values in rows:
@@ -189,11 +187,7 @@ def read_sales(path: Path, result: ValidationResult) -> None:
     result.sales_path = path
     result.sales_checked = True
     seen_pairs = result.seen_pairs
-    seen_pairs.update((sale.sale_date, sale.product_id) for sale in result.sales)
-
-    def issue(row: int, message: str) -> None:
-        result.issues.append(ValidationIssue(str(path), row, message))
-
+    issue = partial(result.add_issue, path)
     rows = _read_rows(path, SALES_COLUMNS, result, "sales history",
                       "Sales history must contain daily records")
     for line, values in rows:
@@ -236,25 +230,24 @@ def check_completeness(result: ValidationResult) -> None:
 
     source = str(result.sales_path) if result.sales_path is not None else "historical_sales.csv"
     dates_by_product: dict[str, set[date]] = {pid: set() for pid in result.products}
-    pairs = result.seen_pairs | {(sale.sale_date, sale.product_id) for sale in result.sales}
-    for sale_date, product_id in pairs:
+    for sale_date, product_id in result.seen_pairs:
         if product_id in dates_by_product:
             dates_by_product[product_id].add(sale_date)
 
     all_dates = {day for dates in dates_by_product.values() for day in dates}
     if not all_dates:
-        result.issues.append(ValidationIssue(source, None, "No valid historical daily records"))
+        result.add_issue(source, None, "No valid historical daily records")
         return
 
     start = min(all_dates)
     end = max(all_dates)
     days = (end - start).days + 1
     if days < MIN_HISTORY_DAYS:
-        result.issues.append(ValidationIssue(
+        result.add_issue(
             source, None,
             f"History must span at least {MIN_HISTORY_DAYS} consecutive days; "
             f"observed window {start} to {end} contains {days} days",
-        ))
+        )
 
     for product_id in sorted(dates_by_product):
         present = dates_by_product[product_id]
@@ -271,12 +264,12 @@ def check_completeness(result: ValidationResult) -> None:
                 if len(examples) == 5:
                     break
         more = " ..." if missing_count > len(examples) else ""
-        result.issues.append(ValidationIssue(
+        result.add_issue(
             source, None,
             f"Incomplete history for {product_id!r}: {missing_count} missing "
             f"product-date row(s) in {start} to {end}; missing dates: "
             f"{', '.join(examples)}{more}. Zero sales require an explicit row",
-        ))
+        )
 
 
 def validate_inputs(products_path: Path, sales_path: Path) -> ValidationResult:
@@ -310,7 +303,7 @@ def check_extension(result: ValidationResult, config_path: Path, extension: str,
             message = (f"storage.capacity_units {params['capacity_units']} is below "
                        f"the total initial stock {stock}")
     if message:
-        result.issues.append(ValidationIssue(str(config_path), None, message))
+        result.add_issue(config_path, None, message)
 
 
 def _display_path(path: str | Path, base: Path | None) -> str:
