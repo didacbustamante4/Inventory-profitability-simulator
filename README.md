@@ -146,6 +146,26 @@ working/, results/   created by the program (gitignored)
 ## Extension
 
 
+## Input Files and Rounding
+
+Both CSV files are UTF-8, comma-separated, with one header row. Extra columns are ignored, surrounding whitespace is stripped, and every required value must be present.
+
+| File | Column | Format |
+|---|---|---|
+| `products.csv` | `product_id` | text, unique |
+| | `name`, `category` | text |
+| | `purchase_cost`, `selling_price` | EUR, plain decimal greater than zero, no currency symbol |
+| | `initial_stock` | non-negative integer |
+| `historical_sales.csv` | `date` | `YYYY-MM-DD` |
+| | `product_id` | must exist in `products.csv` |
+| | `units_sold` | non-negative integer |
+
+Money is stored as integer cents. An amount with more than two decimals is rounded half up to the nearest cent (`1.235` becomes `1.24`) and no warning is raised. An amount that rounds to zero cents is rejected.
+
+Every product needs one row per day over the same window of at least 30 consecutive days, including days with zero sales. Each product-date pair may appear once.
+
+If any check fails, nothing is imported or simulated. `validation_report.txt` is rewritten on every run, lists each problem with its file and row, and shows input paths relative to the configuration file.
+
 ## Installation and Usage
 
 Requires Python 3.11+ (for `tomllib`).
