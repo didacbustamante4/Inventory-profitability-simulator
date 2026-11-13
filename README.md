@@ -123,11 +123,11 @@ working/, results/   created by the program (gitignored)
 - [ ] Write SQL queries to summarize saved simulations
 - [ ] Compare historical summaries with the results in the `checks/` folder
 ### Phase 4 - Demand Generation - NumPy
-- [ ] Calculate the average daily demand for each product using historical data
-- [ ] Understand and apply the Poisson distribution
-- [ ] Generate a NumPy matrix of non-negative integers with dimensions days × products
-- [ ] Set a random seed and document the random number generator
-- [ ] Verify matrix shape, product order, and reproducibility
+- [x] Calculate the average daily demand for each product using historical data
+- [x] Understand and apply the Poisson distribution
+- [x] Generate a NumPy matrix of non-negative integers with dimensions days × products
+- [x] Set a random seed and document the random number generator
+- [x] Verify matrix shape, product order, and reproducibility
 - [ ] Reuse exactly the same demand data when comparing policies
 
 ### Phase 5 - OOP-reordering policy
@@ -155,6 +155,14 @@ From `start_day` to `end_day`, both included, the listed products are sold at a 
 **Demand.** The promotion case starts from the same demand array as the no-promotion case. On promoted days and products it adds extra demand drawn from a Poisson distribution with mean (multiplier - 1) x mean daily demand, using a second random stream. The sum of two independent Poisson counts is also Poisson, so promoted demand has mean multiplier x mean daily demand. With a multiplier below 1, each unit of baseline demand is kept with probability equal to the multiplier.
 
 Every other day and product has exactly the same demand in both cases, so any difference between the cases comes from the promotion alone. Within each case both policies receive the same demand array.
+
+## Demand Generation
+
+The mean daily demand of each product is the average of its `units_sold` over the whole historical window. Historical sales are taken to equal demand, because the shop had no stock shortages in that period.
+
+Future demand is drawn from a Poisson distribution with that mean, independently for every day and product. A Poisson draw is a non-negative whole number that varies from day to day around the average, which suits counts of units sold.
+
+The result is an integer array with one row per simulated day and one column per product, in the same order as the means it is given. Random numbers come from `numpy.random.default_rng(seed)`, NumPy's PCG64 generator, with the seed from `[simulation]` in the configuration. The same seed, inputs and NumPy version reproduce the same array. Development and testing used NumPy 2.5.4.
 
 ## Input Files and Rounding
 
