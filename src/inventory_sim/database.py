@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from importlib import resources
 from pathlib import Path
 
-from inventory_sim.validation import Product, SaleRecord
+from inventory_sim.models import Product, SaleRecord
 
 
 @contextmanager
