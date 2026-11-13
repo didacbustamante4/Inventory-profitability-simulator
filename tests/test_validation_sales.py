@@ -80,6 +80,12 @@ class SalesValidationTests(unittest.TestCase):
         result = validate_inputs(REPO / "data/products.csv", path)
         self.assertTrue(any(i.row == 2 and "units_sold" in i.message for i in result.issues))
 
+    def test_rejected_row_is_not_also_reported_as_missing(self) -> None:
+        path = REPO / "validation/sales_negative_quantity.csv"
+        result = validate_inputs(REPO / "data/products.csv", path)
+        self.assertEqual(len(result.issues), 1)
+        self.assertEqual(len(result.sales), 719)
+
     def test_duplicate_row_does_not_inflate_parsed_sales(self) -> None:
         result = validate_inputs(
             REPO / "data/products.csv", REPO / "validation/sales_duplicate_pair.csv"

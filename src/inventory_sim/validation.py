@@ -63,6 +63,7 @@ class ValidationResult:
     products: dict[str, Product] = field(default_factory=dict)
     sales: list[SaleRecord] = field(default_factory=list)
     issues: list[ValidationIssue] = field(default_factory=list)
+    seen_pairs: set[tuple[date, str]] = field(default_factory=set)
     products_path: Path | None = None
     sales_path: Path | None = None
 
@@ -182,7 +183,8 @@ def read_sales(path: Path, result: ValidationResult) -> None:
     """Parse historical_sales.csv into result.sales, recording any issues."""
     path = Path(path)
     result.sales_path = path
-    seen_pairs = {(sale.sale_date, sale.product_id) for sale in result.sales}
+    seen_pairs = result.seen_pairs
+    seen_pairs.update((sale.sale_date, sale.product_id) for sale in result.sales)
     reader = None
 
     def issue(row: int | None, message: str) -> None:
@@ -264,9 +266,10 @@ def check_completeness(result: ValidationResult) -> None:
 
     source = str(result.sales_path) if result.sales_path is not None else "historical_sales.csv"
     dates_by_product: dict[str, set[date]] = {pid: set() for pid in result.products}
-    for sale in result.sales:
-        if sale.product_id in dates_by_product:
-            dates_by_product[sale.product_id].add(sale.sale_date)
+    pairs = result.seen_pairs | {(sale.sale_date, sale.product_id) for sale in result.sales}
+    for sale_date, product_id in pairs:
+        if product_id in dates_by_product:
+            dates_by_product[product_id].add(sale_date)
 
     all_dates = {day for dates in dates_by_product.values() for day in dates}
     if not all_dates:
