@@ -146,6 +146,15 @@ working/, results/   created by the program (gitignored)
 
 ## Extension
 
+The group chose the **promotion experiment**, configured in `config/promotion.toml`.
+
+From `start_day` to `end_day`, both included, the listed products are sold at a discount and their demand is assumed to rise by `demand_multiplier`. The multiplier is an assumption set in the configuration. It is not an effect estimated from data.
+
+**Prices.** The selling price of a promoted product is reduced by `discount_fraction` (0.10 means 10 percent) and rounded half up to whole cents. Purchase costs do not change.
+
+**Demand.** The promotion case starts from the same demand array as the no-promotion case. On promoted days and products it adds extra demand drawn from a Poisson distribution with mean (multiplier - 1) x mean daily demand, using a second random stream. The sum of two independent Poisson counts is also Poisson, so promoted demand has mean multiplier x mean daily demand. With a multiplier below 1, each unit of baseline demand is kept with probability equal to the multiplier.
+
+Every other day and product has exactly the same demand in both cases, so any difference between the cases comes from the promotion alone. Within each case both policies receive the same demand array.
 
 ## Input Files and Rounding
 
