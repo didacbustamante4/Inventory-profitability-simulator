@@ -411,19 +411,19 @@ TUNING_CASES = [
     (("thresholds",), [], r"policy_tuning\.thresholds must contain at least 1"),
     (("thresholds",), [10, 10], r"policy_tuning\.thresholds must not contain duplicates"),
     (("thresholds",), [-1, 10],
-     r"policy_tuning\.thresholds must be a list of distinct non-negative integers"),
+     r"policy_tuning\.thresholds must be a list of distinct integers from 0 to"),
     (("thresholds",), [True, 10],
-     r"policy_tuning\.thresholds must be a list of distinct non-negative integers"),
+     r"policy_tuning\.thresholds must be a list of distinct integers from 0 to"),
     (("thresholds",), [1.5],
-     r"policy_tuning\.thresholds must be a list of distinct non-negative integers"),
+     r"policy_tuning\.thresholds must be a list of distinct integers from 0 to"),
     (("thresholds",), 10, r"policy_tuning\.thresholds must be a list"),
     (("thresholds",), _DELETE, r"policy_tuning\.thresholds is missing"),
     (("quantities",), [], r"policy_tuning\.quantities must contain at least 1"),
     (("quantities",), [20, 20], r"policy_tuning\.quantities must not contain duplicates"),
     (("quantities",), [0, 20],
-     r"policy_tuning\.quantities must be a list of distinct positive integers"),
+     r"policy_tuning\.quantities must be a list of distinct integers from 1 to"),
     (("quantities",), [False],
-     r"policy_tuning\.quantities must be a list of distinct positive integers"),
+     r"policy_tuning\.quantities must be a list of distinct integers from 1 to"),
     (("quantities",), _DELETE, r"policy_tuning\.quantities is missing"),
     (("selection_runs",), 0, r"policy_tuning\.selection_runs must be a positive integer, got 0"),
     (("selection_runs",), True, r"policy_tuning\.selection_runs must be a positive integer"),
@@ -479,3 +479,58 @@ def test_to_json_records_the_effective_configuration(repo):
     assert recorded["extension"] == "promotion"
     assert recorded["extension_params"]["product_ids"] == ["P001", "P002"]
     assert recorded["files"]["products"] == str(config.files.products)
+
+
+UPPER_BOUND_CASES = [
+    ("core", ("simulation", "days"), 3651, r"simulation\.days must be at most 3650"),
+    ("core", ("simulation", "seed"), 2**63, r"simulation\.seed must be at most"),
+    ("core", ("policies", "fixed_quantity", "quantity"), 1_000_001,
+     r"policies\.fixed_quantity\.quantity must be at most 1000000"),
+    ("core", ("policies", "order_up_to", "target"), 10**23,
+     r"policies\.order_up_to\.target must be at most 1000000"),
+    ("core", ("costs", "holding_per_unit_per_day"), 1e308,
+     r"costs\.holding_per_unit_per_day must be at most 1000000"),
+    ("core", ("costs", "fixed_per_product_order"), 1_000_001,
+     r"costs\.fixed_per_product_order must be at most 1000000"),
+    ("promotion", ("promotion", "demand_multiplier"), 101,
+     r"promotion\.demand_multiplier must be greater than 0 and at most 100"),
+    ("storage", ("storage", "capacity_units"), 1_000_001,
+     r"storage\.capacity_units must be at most 1000000"),
+    ("policy_tuning", ("policy_tuning", "selection_runs"), 1001,
+     r"policy_tuning\.selection_runs must be at most 1000"),
+    ("policy_tuning", ("policy_tuning", "evaluation_runs"), 10**9,
+     r"policy_tuning\.evaluation_runs must be at most 1000"),
+    ("policy_tuning", ("policy_tuning", "quantities"), [1_000_001],
+     r"policy_tuning\.quantities must be a list of distinct integers from 1 to 1000000"),
+    ("policy_tuning", ("policy_tuning", "thresholds"), list(range(34)),
+     r"policy_tuning grid has 102 candidates, at most 100 are allowed"),
+]
+
+
+@pytest.mark.parametrize("name, keys, value, message", UPPER_BOUND_CASES)
+def test_values_above_the_limits_are_rejected(repo, tmp_path, name, keys, value, message):
+    path = _write(tmp_path, _mutated(repo, name, (keys, value)))
+    with pytest.raises(ConfigError, match=message):
+        load_config(path)
+
+
+def test_values_at_the_limits_are_accepted(repo, tmp_path):
+    data = _mutated(repo, "core", (("simulation", "days"), 3650),
+                    (("simulation", "seed"), 2**63 - 1),
+                    (("costs", "fixed_per_product_order"), 1_000_000))
+    config = load_config(_write(tmp_path, data))
+    assert config.simulation.days == 3650
+    assert config.simulation.seed == 2**63 - 1
+    assert config.costs.fixed_per_product_order_cents == 100_000_000
+
+
+def test_config_with_a_byte_order_mark_loads(repo, tmp_path):
+    path = tmp_path / "config.toml"
+    path.write_bytes(b"\xef\xbb\xbf" + (repo / "config" / "core.toml").read_bytes())
+    assert load_config(path).simulation.days == 60
+
+
+def test_path_with_a_nul_character_is_rejected(repo, tmp_path):
+    path = _write(tmp_path, _mutated(repo, "core", (("files", "database"), "inv\0.sqlite")))
+    with pytest.raises(ConfigError, match="contains a NUL character"):
+        load_config(path)
