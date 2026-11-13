@@ -76,6 +76,7 @@ docs/          sample-files README from the course
 src/inventory_sim/
   config.py      Phase 1  load + validate TOML
   validation.py  Phase 2  CSV checks, validation_report.txt
+  money.py       Shared   cents conversion, rounding and formatting
   database.py    Phase 3  SQLite connection, imports, saved runs (schema.sql)
   queries.py     Phase 3  the four required SQL summaries
   demand.py      Phase 4  Poisson demand with NumPy
@@ -160,7 +161,9 @@ Both CSV files are UTF-8, comma-separated, with one header row. Extra columns ar
 | | `product_id` | must exist in `products.csv` |
 | | `units_sold` | non-negative integer |
 
-Money is stored as integer cents. An amount with more than two decimals is rounded half up to the nearest cent (`1.235` becomes `1.24`) and no warning is raised. An amount that rounds to zero cents is rejected.
+Money is stored as integer cents. An amount given with more than two decimals, in a CSV file or as the fixed order cost in the configuration, is rounded half up to the nearest cent (`1.235` becomes `1.24`) and no warning is raised. A price or purchase cost that rounds to zero cents is rejected.
+
+The holding cost per unit per day is a rate, so it is kept exact and may be a fraction of a cent. Holding cost and operating result can therefore contain fractions of a cent. They are stored unrounded and rounded half up to the cent only when written to the output files. Averages such as mean daily demand are floating-point values.
 
 Every product needs one row per day over the same window of at least 30 consecutive days, including days with zero sales. Each product-date pair may appear once.
 
