@@ -8,7 +8,7 @@ def to_cents(text: str) -> int:
     return int((Decimal(text) * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
-def round_cents(cents: float) -> int:
+def round_cents(cents: float | Decimal) -> int:
     """Round an amount in cents to whole cents, with halves rounded away from zero."""
     return int(Decimal(str(cents)).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
