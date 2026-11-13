@@ -131,11 +131,11 @@ working/, results/   created by the program (gitignored)
 - [ ] Reuse exactly the same demand data when comparing policies
 
 ### Phase 5 - OOP-reordering policy
-- [ ] Define the base class for reorder policies
-- [ ] Implement the Fixed Quantity subclass
-- [ ] Implement the Order-Up-To subclass
-- [ ] Use a strictly less-than threshold, not less-than-or-equal-to
-- [ ] Handle zero-quantity orders and invalid parameters
+- [x] Define the base class for reorder policies
+- [x] Implement the Fixed Quantity subclass
+- [x] Implement the Order-Up-To subclass
+- [x] Use a strictly less-than threshold, not less-than-or-equal-to
+- [x] Handle zero-quantity orders and invalid parameters
 - [ ] Verify that the simulation engine can use both classes without duplicating logic
 ### Phase 6 - Simulation Engine 
 ### Phase 7 - Financial Performance
