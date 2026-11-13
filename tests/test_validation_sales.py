@@ -274,8 +274,14 @@ def test_report_says_when_sales_were_not_checked(repo, tmp_path):
 
 
 @pytest.mark.parametrize("extension, params, expected", [
-    ("promotion", {"product_ids": ["P001", "P002"]}, None),
-    ("promotion", {"product_ids": ["P001", "NOPE", "ALSO"]}, "not in the catalogue: ALSO, NOPE"),
+    ("promotion", {"product_ids": ["P001", "P002"], "discount_fraction": 0.10}, None),
+    ("promotion", {"product_ids": ["P001", "NOPE", "ALSO"], "discount_fraction": 0.10},
+     "not in the catalogue: ALSO, NOPE"),
+    ("promotion", {"product_ids": ["P001"], "discount_fraction": 0.52}, None),
+    ("promotion", {"product_ids": ["P001"], "discount_fraction": 0.53},
+     "takes the price of 'P001' to 1.18, below its purchase cost 1.20"),
+    ("promotion", {"product_ids": ["P002"], "discount_fraction": 0.999},
+     "takes the price of 'P002' to 0.00, below its purchase cost 0.30"),
     ("", {}, None),
 ])
 def test_extension_settings_are_checked_against_the_catalogue(repo, products, extension, params,
