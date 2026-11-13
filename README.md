@@ -68,7 +68,7 @@ Rather than focusing exclusively on cost minimisation, the simulator provides a 
 ## Project Structure
 
 ```
-config/        TOML configurations (core + one per extension); paths resolve relative to the TOML file
+config/        TOML configurations (core and promotion); paths resolve relative to the TOML file
 data/          products.csv, historical_sales.csv (course sample data)
 checks/        expected_historical_by_product.csv, to check our SQL summaries
 validation/    intentionally invalid inputs (see validation/README.txt)
@@ -84,7 +84,7 @@ src/inventory_sim/
   engine.py      Phase 6  daily simulation loop
   metrics.py     Phase 7  financial / operational measures
   reporting.py   Output   CSVs and report.txt
-  extensions/    promotion / storage / policy_tuning (keep one)
+  extensions/    promotion experiment (the chosen extension)
   cli.py         command-line entry point
 tests/         pytest tests
 working/, results/   created by the program (gitignored)
@@ -177,11 +177,9 @@ The configuration is rejected when a value is outside these limits, which keep r
 |---|---|
 | `simulation.days` | 1 to 3,650 |
 | seeds | 0 to 2^63 - 1 |
-| thresholds, quantities, targets, storage capacity | at most 1,000,000 |
+| thresholds, quantities, targets | at most 1,000,000 |
 | costs | 0 to 1,000,000 EUR |
 | `promotion.demand_multiplier` | above 0, at most 100 |
-| `policy_tuning` runs | 1 to 1,000 each |
-| `policy_tuning` grid | at most 100 candidates |
 
 ## Installation and Usage
 
@@ -197,7 +195,7 @@ python -m inventory_sim --config config/core.toml run-all
 # or one step at a time: validate, init-db, import, summary, simulate
 ```
 
-`validate`, `import`, `simulate` and `run-all` check the input CSVs first and write `validation_report.txt` to the configured output directory. The selected extension is checked against the catalogue at the same time: promotion product ids must exist, and the storage capacity must cover the total initial stock.
+`validate`, `import`, `simulate` and `run-all` check the input CSVs first and write `validation_report.txt` to the configured output directory. With the promotion extension selected, the promoted product ids must also exist in the catalogue.
 
 | Exit code | Meaning |
 |---|---|
