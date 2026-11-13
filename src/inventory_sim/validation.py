@@ -292,18 +292,11 @@ def validate_inputs(products_path: Path, sales_path: Path) -> ValidationResult:
 def check_extension(result: ValidationResult, config_path: Path, extension: str,
                     params: dict) -> None:
     """Record issues where the selected extension's settings do not fit the catalogue."""
-    message = None
     if extension == "promotion":
         unknown = sorted(set(params["product_ids"]) - set(result.products))
         if unknown:
-            message = f"promotion.product_ids are not in the catalogue: {', '.join(unknown)}"
-    elif extension == "storage":
-        stock = sum(product.initial_stock for product in result.products.values())
-        if stock > params["capacity_units"]:
-            message = (f"storage.capacity_units {params['capacity_units']} is below "
-                       f"the total initial stock {stock}")
-    if message:
-        result.add_issue(config_path, None, message)
+            result.add_issue(config_path, None,
+                             f"promotion.product_ids are not in the catalogue: {', '.join(unknown)}")
 
 
 def _display_path(path: str | Path, base: Path | None) -> str:

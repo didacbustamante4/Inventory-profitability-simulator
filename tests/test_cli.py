@@ -67,24 +67,17 @@ def test_commands_without_input_files_skip_validation(repo, tmp_path, command):
     assert not (tmp_path / "results").exists()
 
 
-@pytest.mark.parametrize("name, edit, expected", [
-    ("promotion", ('["P001", "P002"]', '["P001", "NOPE"]'), "not in the catalogue: NOPE"),
-    ("storage", ("capacity_units = 300", "capacity_units = 100"),
-     "100 is below the total initial stock 270"),
-])
-def test_extension_settings_that_do_not_fit_the_catalogue_fail(repo, tmp_path, name, edit,
-                                                                expected):
-    config = write_config(repo, tmp_path, name=name, edits=[edit])
+def test_promotion_for_an_unknown_product_fails_validation(repo, tmp_path):
+    config = write_config(repo, tmp_path, name="promotion",
+                          edits=[('["P001", "P002"]', '["P001", "NOPE"]')])
     assert main(["--config", str(config), "validate"]) == 1
     report = (tmp_path / "results" / "validation_report.txt").read_text(encoding="utf-8")
     assert "Status: FAIL" in report
-    assert "- config.toml: " in report
-    assert expected in report
+    assert "- config.toml: promotion.product_ids are not in the catalogue: NOPE" in report
 
 
-@pytest.mark.parametrize("name", ["promotion", "storage", "policy_tuning"])
-def test_shipped_extension_configs_pass_validation(repo, tmp_path, name):
-    config = write_config(repo, tmp_path, name=name)
+def test_shipped_promotion_config_passes_validation(repo, tmp_path):
+    config = write_config(repo, tmp_path, name="promotion")
     assert main(["--config", str(config), "validate"]) == 0
 
 

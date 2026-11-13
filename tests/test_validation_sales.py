@@ -276,9 +276,6 @@ def test_report_says_when_sales_were_not_checked(repo, tmp_path):
 @pytest.mark.parametrize("extension, params, expected", [
     ("promotion", {"product_ids": ["P001", "P002"]}, None),
     ("promotion", {"product_ids": ["P001", "NOPE", "ALSO"]}, "not in the catalogue: ALSO, NOPE"),
-    ("storage", {"capacity_units": 270}, None),
-    ("storage", {"capacity_units": 269}, "269 is below the total initial stock 270"),
-    ("policy_tuning", {}, None),
     ("", {}, None),
 ])
 def test_extension_settings_are_checked_against_the_catalogue(repo, products, extension, params,

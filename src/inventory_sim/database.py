@@ -41,7 +41,7 @@ def import_sales(conn: sqlite3.Connection, sales: Iterable[SaleRecord]) -> int:
 
 
 def save_run(conn: sqlite3.Connection, *, scenario: str, policy_name: str, policy_params: str,
-             seed: int, days: int, config_json: str, run_index: int = 0) -> int:
+             seed: int, days: int, config_json: str) -> int:
     """Insert a simulation_runs row and return its run_id."""
     raise NotImplementedError("save_run")
 

@@ -18,5 +18,5 @@ def test_schema_creates_the_four_related_tables(tmp_path):
 def test_runs_record_scenario_policy_parameters_seed_and_configuration(tmp_path):
     with connect(tmp_path / "inventory.sqlite") as conn:
         init_schema(conn)
-        assert {"scenario", "policy_name", "policy_params", "run_index", "seed", "days",
+        assert {"scenario", "policy_name", "policy_params", "seed", "days",
                 "config_json"} <= columns(conn, "simulation_runs")

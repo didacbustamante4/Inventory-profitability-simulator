@@ -39,20 +39,12 @@ def test_core_config_loads(repo):
     assert config.extension_params == {}
 
 
-@pytest.mark.parametrize("name, params", [
-    ("promotion", {"product_ids": ["P001", "P002"], "start_day": 15, "end_day": 30,
-                   "discount_fraction": 0.10, "demand_multiplier": 1.50}),
-    ("storage", {"capacity_units": 300,
-                 "allocation_rules": ["product_id_ascending", "unit_margin_descending"]}),
-    ("policy_tuning", {"policy": "fixed_quantity", "thresholds": [10, 20, 30],
-                       "quantities": [20, 40, 60], "selection_runs": 20, "evaluation_runs": 20,
-                       "selection_seed": 31001, "evaluation_seed": 41001,
-                       "objective": "mean_operating_result"}),
-])
-def test_extension_configs_load(repo, name, params):
-    config = load_config(repo / "config" / f"{name}.toml")
-    assert config.extension == name
-    assert config.extension_params == params
+def test_promotion_config_loads(repo):
+    config = load_config(repo / "config" / "promotion.toml")
+    assert config.extension == "promotion"
+    assert config.extension_params == {"product_ids": ["P001", "P002"], "start_day": 15,
+                                       "end_day": 30, "discount_fraction": 0.10,
+                                       "demand_multiplier": 1.50}
 
 
 def test_paths_resolve_against_the_toml_directory_not_the_working_directory(repo, tmp_path,
@@ -120,7 +112,6 @@ def test_config_with_a_byte_order_mark_loads(repo, tmp_path):
 FIXED = "threshold = 20\nquantity = 40"
 UP_TO = "threshold = 20\ntarget = 60"
 IDS = 'product_ids = ["P001", "P002"]'
-RULES = 'allocation_rules = ["product_id_ascending", "unit_margin_descending"]'
 
 REJECTED = [
     ("core", "[files]", "[filez]", r"table \[files\] is missing"),
@@ -152,9 +143,9 @@ REJECTED = [
      r"policies\.fixed_quantity\.quantity must be at most 1000000"),
     ("core", UP_TO, "threshold = 20\ntarget = 19",
      r"policies\.order_up_to\.target must be at least threshold \(20\), got 19"),
-    ("core", 'selected = ""', 'selected = "bogus"', r"extension\.selected must be one of"),
+    ("core", 'selected = ""', 'selected = "storage"', r"extension\.selected must be one of"),
     ("core", 'selected = ""', 'selected = "promotion"', r"table \[promotion\] is missing"),
-    ("promotion", IDS, "product_ids = []", r"product_ids must contain at least 1"),
+    ("promotion", IDS, "product_ids = []", r"product_ids must not be empty"),
     ("promotion", IDS, 'product_ids = "P001"', r"product_ids must be a list of non-empty str"),
     ("promotion", IDS, 'product_ids = ["P001", 2]', r"product_ids must be a list of non-empty"),
     ("promotion", IDS, 'product_ids = ["P001", "P001"]', r"must not contain duplicates"),
@@ -167,25 +158,6 @@ REJECTED = [
     ("promotion", "multiplier = 1.50", "multiplier = 0", r"greater than 0 and at most 100"),
     ("promotion", "multiplier = 1.50", "multiplier = 101", r"greater than 0 and at most 100"),
     ("promotion", "multiplier = 1.50", "multiplier = inf", r"must be a finite number"),
-    ("storage", "capacity_units = 300", "capacity_units = 0", r"must be a positive integer"),
-    ("storage", RULES, 'allocation_rules = ["product_id_ascending"]', r"at least 2"),
-    ("storage", RULES, 'allocation_rules = ["product_id_ascending", "random"]',
-     r"allocation_rules must be a list of rule names"),
-    ("storage", RULES, 'allocation_rules = ["product_id_ascending", "product_id_ascending"]',
-     r"must not contain duplicates"),
-    ("policy_tuning", 'policy = "fixed_quantity"', 'policy = "order_up_to"',
-     r"policy_tuning\.policy must be one of 'fixed_quantity'"),
-    ("policy_tuning", "thresholds = [10, 20, 30]", "thresholds = []", r"at least 1"),
-    ("policy_tuning", "thresholds = [10, 20, 30]", "thresholds = [-1]",
-     r"thresholds must be a list of distinct integers from 0 to 1000000"),
-    ("policy_tuning", "thresholds = [10, 20, 30]", f"thresholds = {list(range(34))}",
-     r"grid has 102 candidates, at most 100 are allowed"),
-    ("policy_tuning", "quantities = [20, 40, 60]", "quantities = [0]",
-     r"quantities must be a list of distinct integers from 1 to 1000000"),
-    ("policy_tuning", "selection_runs = 20", "selection_runs = 0", r"must be a positive integer"),
-    ("policy_tuning", "selection_runs = 20", "selection_runs = 1001", r"must be at most 1000"),
-    ("policy_tuning", "evaluation_seed = 41001", "evaluation_seed = 31001", r"must differ"),
-    ("policy_tuning", '"mean_operating_result"', '"total_cost"', r"objective must be one of"),
 ]
 
 
@@ -206,9 +178,6 @@ ACCEPTED = [
     ("promotion", "start_day = 15", "start_day = 30"),
     ("promotion", "end_day = 30", "end_day = 60"),
     ("promotion", "fraction = 0.10", "fraction = 0"),
-    ("storage", RULES, 'allocation_rules = ["unit_margin_descending", "product_id_ascending"]'),
-    ("policy_tuning", "thresholds = [10, 20, 30]", "thresholds = [0]"),
-    ("policy_tuning", "selection_seed = 31001", "selection_seed = 0"),
 ]
 
 

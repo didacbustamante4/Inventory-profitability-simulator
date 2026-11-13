@@ -68,7 +68,7 @@ Rather than focusing exclusively on cost minimisation, the simulator provides a 
 ## Project Structure
 
 ```
-config/        TOML configurations (core + one per extension); paths resolve relative to the TOML file
+config/        TOML configurations (core and promotion); paths resolve relative to the TOML file
 data/          products.csv, historical_sales.csv (course sample data)
 checks/        expected_historical_by_product.csv, to check our SQL summaries
 validation/    intentionally invalid inputs (see validation/README.txt)
@@ -84,7 +84,7 @@ src/inventory_sim/
   engine.py      Phase 6  daily simulation loop
   metrics.py     Phase 7  financial / operational measures
   reporting.py   Output   CSVs and report.txt
-  extensions/    promotion / storage / policy_tuning (keep one)
+  extensions/    promotion experiment (the chosen extension)
   cli.py         command-line entry point
 tests/         pytest tests
 working/, results/   created by the program (gitignored)
@@ -146,6 +146,23 @@ working/, results/   created by the program (gitignored)
 
 ## Extension
 
+The group chose the **promotion experiment**, configured in `config/promotion.toml`.
+
+From `start_day` to `end_day`, both included, the listed products are sold at a discount and their demand is assumed to rise by `demand_multiplier`. The multiplier is an assumption set in the configuration. It is not an effect estimated from data.
+
+**Prices.** The selling price of a promoted product is reduced by `discount_fraction` (0.10 means 10 percent) and rounded half up to whole cents. Purchase costs do not change.
+
+**Demand.** The promotion case starts from the same demand array as the no-promotion case. On promoted days and products it adds extra demand drawn from a Poisson distribution with mean (multiplier - 1) x mean daily demand, using a second random stream. The sum of two independent Poisson counts is also Poisson, so promoted demand has mean multiplier x mean daily demand. With a multiplier below 1, each unit of baseline demand is kept with probability equal to the multiplier.
+
+Every other day and product has exactly the same demand in both cases, so any difference between the cases comes from the promotion alone. Within each case both policies receive the same demand array.
+
+## Demand Generation
+
+The mean daily demand of each product is the average of its `units_sold` over the whole historical window. Historical sales are taken to equal demand, because the shop had no stock shortages in that period.
+
+Future demand is drawn from a Poisson distribution with that mean, independently for every day and product. A Poisson draw is a non-negative whole number that varies from day to day around the average, which suits counts of units sold.
+
+The result is an integer array with one row per simulated day and one column per product, in the same order as the means it is given. Random numbers come from `numpy.random.default_rng(seed)`, NumPy's PCG64 generator, with the seed from `[simulation]` in the configuration. The same seed, inputs and NumPy version reproduce the same array. Development and testing used NumPy 2.5.4.
 
 ## Demand Generation
 
@@ -185,11 +202,9 @@ The configuration is rejected when a value is outside these limits, which keep r
 |---|---|
 | `simulation.days` | 1 to 3,650 |
 | seeds | 0 to 2^63 - 1 |
-| thresholds, quantities, targets, storage capacity | at most 1,000,000 |
+| thresholds, quantities, targets | at most 1,000,000 |
 | costs | 0 to 1,000,000 EUR |
 | `promotion.demand_multiplier` | above 0, at most 100 |
-| `policy_tuning` runs | 1 to 1,000 each |
-| `policy_tuning` grid | at most 100 candidates |
 
 ## Installation and Usage
 
@@ -205,7 +220,7 @@ python -m inventory_sim --config config/core.toml run-all
 # or one step at a time: validate, init-db, import, summary, simulate
 ```
 
-`validate`, `import`, `simulate` and `run-all` check the input CSVs first and write `validation_report.txt` to the configured output directory. The selected extension is checked against the catalogue at the same time: promotion product ids must exist, and the storage capacity must cover the total initial stock.
+`validate`, `import`, `simulate` and `run-all` check the input CSVs first and write `validation_report.txt` to the configured output directory. With the promotion extension selected, the promoted product ids must also exist in the catalogue.
 
 | Exit code | Meaning |
 |---|---|

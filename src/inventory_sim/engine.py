@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -32,11 +31,6 @@ class SimulationResult:
 
 
 def simulate(initial_stock: np.ndarray, demand: np.ndarray,
-             policies: list[ReplenishmentPolicy],
-             limit_orders: Callable[[np.ndarray, np.ndarray], np.ndarray] | None = None,
-             ) -> SimulationResult:
-    """Run one simulation, with policies[j] applied to product j.
-
-    limit_orders(requested, closing_stock), if given, returns the orders actually placed.
-    """
+             policies: list[ReplenishmentPolicy]) -> SimulationResult:
+    """Run one simulation, with policies[j] applied to product j."""
     raise NotImplementedError("simulate")
