@@ -177,8 +177,10 @@ pip install -e ".[test]"
 pytest
 
 python -m inventory_sim --config config/core.toml run-all
-# or one step at a time: init-db, import, summary, simulate
+# or one step at a time: validate, init-db, import, summary, simulate
 ```
+
+`validate`, `import`, `simulate` and `run-all` check the input CSVs first and write `validation_report.txt` to the configured output directory. Exit codes are 0 for success, 1 for invalid input data and 2 for an invalid configuration.
 
 
 ## Team Contributions
