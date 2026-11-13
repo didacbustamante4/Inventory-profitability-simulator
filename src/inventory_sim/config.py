@@ -27,6 +27,12 @@ class SimulationSettings:
 
 
 @dataclass(frozen=True)
+class DemandSettings:
+    model: str
+    mean_source: str
+
+
+@dataclass(frozen=True)
 class CostSettings:
     holding_per_unit_per_day_cents: float
     fixed_per_product_order_cents: int
@@ -45,6 +51,7 @@ class Config:
     source_path: Path
     files: FilePaths
     simulation: SimulationSettings
+    demand: DemandSettings
     costs: CostSettings
     policies: PolicySettings
     extension: str
