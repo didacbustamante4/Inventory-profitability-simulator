@@ -173,7 +173,9 @@ def test_holding_cost_converts_to_cents_exactly(repo, tmp_path, value, cents):
     assert isinstance(result, float)
 
 
-@pytest.mark.parametrize("value, cents", [(1.00, 100), (0.29, 29), (0.57, 57), (2, 200), (0, 0)])
+@pytest.mark.parametrize("value, cents", [
+    (1.00, 100), (0.29, 29), (0.57, 57), (2, 200), (0, 0), (1.005, 101), (1.004, 100),
+])
 def test_fixed_order_cost_converts_to_cents_exactly(repo, tmp_path, value, cents):
     data = _mutated(repo, "core", (("costs", "fixed_per_product_order"), value))
     result = load_config(_write(tmp_path, data)).costs.fixed_per_product_order_cents
@@ -255,8 +257,6 @@ CORE_CASES = [
      r"costs\.holding_per_unit_per_day is missing"),
     ((("costs", "fixed_per_product_order"), -1),
      r"costs\.fixed_per_product_order must be non-negative"),
-    ((("costs", "fixed_per_product_order"), 1.005),
-     r"costs\.fixed_per_product_order must be a whole number of cents"),
     ((("costs", "fixed_per_product_order"), False),
      r"costs\.fixed_per_product_order must be a finite number"),
     ((("costs", "fixed_per_product_order"), _DELETE), r"costs\.fixed_per_product_order is missing"),

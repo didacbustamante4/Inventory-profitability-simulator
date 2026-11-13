@@ -8,6 +8,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from inventory_sim.money import to_cents
+
 EXTENSIONS = ("", "promotion", "storage", "policy_tuning")
 
 
@@ -177,21 +179,20 @@ def _list(table: dict[str, Any], where: str, key: str, check: Callable[[Any], bo
     return value
 
 
-def _cents(value: float, where: str, key: str) -> Decimal:
+def _non_negative(table: dict[str, Any], where: str, key: str) -> float:
+    value = _number(table, where, key)
     if value < 0:
         raise ConfigError(f"{where}.{key} must be non-negative, got {value!r}")
-    return Decimal(str(value)) * 100
+    return value
 
 
 def _costs(table: dict[str, Any]) -> CostSettings:
-    holding = _cents(_number(table, "costs", "holding_per_unit_per_day"),
-                     "costs", "holding_per_unit_per_day")
-    fixed_value = _number(table, "costs", "fixed_per_product_order")
-    fixed = _cents(fixed_value, "costs", "fixed_per_product_order")
-    if fixed != fixed.to_integral_value():
-        raise ConfigError("costs.fixed_per_product_order must be a whole number of cents, "
-                          f"got {fixed_value!r}")
-    return CostSettings(float(holding), int(fixed))
+    holding = _non_negative(table, "costs", "holding_per_unit_per_day")
+    fixed = _non_negative(table, "costs", "fixed_per_product_order")
+    return CostSettings(
+        holding_per_unit_per_day_cents=float(Decimal(str(holding)) * 100),
+        fixed_per_product_order_cents=to_cents(str(fixed)),
+    )
 
 
 def _policies(fixed_quantity: dict[str, Any], order_up_to: dict[str, Any]) -> PolicySettings:
