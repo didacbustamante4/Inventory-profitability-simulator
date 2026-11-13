@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import numpy as np
 import pytest
 
 from inventory_sim.policies import FixedQuantityPolicy, OrderUpToPolicy, ReplenishmentPolicy
@@ -48,3 +49,21 @@ def test_both_policies_share_one_interface():
     policies = [FixedQuantityPolicy(20, 40), OrderUpToPolicy(20, 60)]
     assert [policy.name for policy in policies] == ["fixed_quantity", "order_up_to"]
     assert [policy.order_quantity(10) for policy in policies] == [40, 50]
+
+
+@pytest.mark.parametrize("build", [
+    lambda: FixedQuantityPolicy(threshold=1.5, quantity=40),
+    lambda: FixedQuantityPolicy(threshold=20, quantity=40.0),
+    lambda: FixedQuantityPolicy(threshold=True, quantity=40),
+    lambda: FixedQuantityPolicy(threshold="20", quantity=40),
+    lambda: OrderUpToPolicy(threshold=20, target=60.5),
+    lambda: OrderUpToPolicy(threshold=None, target=60),
+])
+def test_non_integer_parameters_are_rejected(build):
+    with pytest.raises(ValueError, match="must be an integer"):
+        build()
+
+
+def test_numpy_integers_are_accepted():
+    policy = OrderUpToPolicy(threshold=np.int64(20), target=np.int64(60))
+    assert policy.order_quantity(np.int64(5)) == 55
