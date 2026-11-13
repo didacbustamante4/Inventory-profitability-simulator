@@ -31,17 +31,17 @@ def init_schema(conn: sqlite3.Connection) -> None:
 
 
 def import_products(conn: sqlite3.Connection, products: Iterable[Product]) -> int:
-    """Insert products and return the number of new rows."""
+    """Insert products, replacing rows with the same product_id, and return the rows stored."""
     raise NotImplementedError("import_products")
 
 
 def import_sales(conn: sqlite3.Connection, sales: Iterable[SaleRecord]) -> int:
-    """Insert historical sales and return the number of new rows."""
+    """Insert sales, replacing rows with the same date and product, and return the rows stored."""
     raise NotImplementedError("import_sales")
 
 
-def save_run(conn: sqlite3.Connection, *, scenario: str, policy_name: str,
-             seed: int, days: int, config_toml: str) -> int:
+def save_run(conn: sqlite3.Connection, *, scenario: str, policy_name: str, policy_params: str,
+             seed: int, days: int, config_json: str, run_index: int = 0) -> int:
     """Insert a simulation_runs row and return its run_id."""
     raise NotImplementedError("save_run")
 
