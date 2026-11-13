@@ -28,10 +28,12 @@ class FixedQuantityPolicy(ReplenishmentPolicy):
 
     def __init__(self, threshold: int, quantity: int) -> None:
         super().__init__(threshold)
+        if quantity <= 0:
+            raise ValueError("quantity must be positive")
         self.quantity = quantity
 
     def order_quantity(self, stock: int) -> int:
-        raise NotImplementedError("FixedQuantityPolicy.order_quantity")
+        return self.quantity if self.needs_order(stock) else 0
 
 
 class OrderUpToPolicy(ReplenishmentPolicy):
@@ -41,7 +43,9 @@ class OrderUpToPolicy(ReplenishmentPolicy):
 
     def __init__(self, threshold: int, target: int) -> None:
         super().__init__(threshold)
+        if target < threshold:
+            raise ValueError("target must be at least the threshold")
         self.target = target
 
     def order_quantity(self, stock: int) -> int:
-        raise NotImplementedError("OrderUpToPolicy.order_quantity")
+        return self.target - stock if self.needs_order(stock) else 0
