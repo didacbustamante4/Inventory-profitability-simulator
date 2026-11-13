@@ -6,8 +6,10 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
+
+from inventory_sim.money import to_cents
 
 PRODUCT_COLUMNS = ("product_id", "name", "category", "purchase_cost",
                    "selling_price", "initial_stock")
@@ -39,18 +41,6 @@ class SaleRecord:
     sale_date: date
     product_id: str
     units_sold: int
-
-
-def to_cents(text: str) -> int:
-    """Convert a decimal money string such as "2.50" to integer cents."""
-    return int((Decimal(text) * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
-
-
-def format_cents(cents: int) -> str:
-    """Format integer cents as a decimal money string such as "1832.50"."""
-    sign = "-" if cents < 0 else ""
-    cents = abs(cents)
-    return f"{sign}{cents // 100}.{cents % 100:02d}"
 
 
 @dataclass(frozen=True)
