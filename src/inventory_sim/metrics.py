@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
+
+import numpy as np
 
 from inventory_sim.engine import SimulationResult
 
@@ -21,7 +24,8 @@ class Measures:
     outstanding_order_units: int
 
 
-def compute_measures(result: SimulationResult, purchase_cost_cents, selling_price_cents,
+def compute_measures(result: SimulationResult, product_ids: Sequence[str],
+                     purchase_cost_cents: np.ndarray, selling_price_cents: np.ndarray,
                      holding_per_unit_per_day_cents: float,
                      fixed_per_order_cents: int) -> dict[str, Measures]:
     """Measures keyed by product_id, plus "SHOP" for the whole shop."""
