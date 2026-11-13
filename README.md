@@ -77,6 +77,7 @@ src/inventory_sim/
   config.py      Phase 1  load + validate TOML
   validation.py  Phase 2  CSV checks, validation_report.txt
   money.py       Shared   cents conversion, rounding and formatting
+  models.py      Shared   Product and SaleRecord records
   database.py    Phase 3  SQLite connection, imports, saved runs (schema.sql)
   queries.py     Phase 3  the four required SQL summaries
   demand.py      Phase 4  Poisson demand with NumPy
