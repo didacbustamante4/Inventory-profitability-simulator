@@ -23,5 +23,6 @@ def write_policy_comparison(path: Path, rows: list[tuple]) -> None:
     raise NotImplementedError("write_policy_comparison")
 
 
-def write_report(path: Path, *, comparison, assumptions: list[str], limitations: list[str]) -> None:
+def write_report(path: Path, *, comparison, recommendation: str, assumptions: list[str],
+                 limitations: list[str]) -> None:
     raise NotImplementedError("write_report")

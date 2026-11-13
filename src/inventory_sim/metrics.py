@@ -28,5 +28,10 @@ def compute_measures(result: SimulationResult, product_ids: Sequence[str],
                      purchase_cost_cents: np.ndarray, selling_price_cents: np.ndarray,
                      holding_per_unit_per_day_cents: float,
                      fixed_per_order_cents: int) -> dict[str, Measures]:
-    """Measures keyed by product_id, plus "SHOP" for the whole shop."""
+    """Measures keyed by product_id, plus "SHOP" for the whole shop.
+
+    selling_price_cents is shaped (products,) or (days, products) when prices change by day.
+    Orders placed on the final day are charged in ordering_cost_cents and counted in
+    outstanding_order_units, not in final_stock.
+    """
     raise NotImplementedError("compute_measures")

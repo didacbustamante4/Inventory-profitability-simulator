@@ -17,13 +17,15 @@ CREATE TABLE IF NOT EXISTS historical_sales (
 );
 
 CREATE TABLE IF NOT EXISTS simulation_runs (
-    run_id       INTEGER PRIMARY KEY AUTOINCREMENT,
-    created_at   TEXT NOT NULL,
-    scenario     TEXT NOT NULL,
-    policy_name  TEXT NOT NULL,
-    seed         INTEGER NOT NULL,
-    days         INTEGER NOT NULL CHECK (days > 0),
-    config_toml  TEXT NOT NULL
+    run_id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at    TEXT NOT NULL,
+    scenario      TEXT NOT NULL,
+    policy_name   TEXT NOT NULL,
+    policy_params TEXT NOT NULL,
+    run_index     INTEGER NOT NULL DEFAULT 0 CHECK (run_index >= 0),
+    seed          INTEGER NOT NULL,
+    days          INTEGER NOT NULL CHECK (days > 0),
+    config_json   TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS daily_results (
