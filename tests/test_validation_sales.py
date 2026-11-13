@@ -249,6 +249,17 @@ class SalesValidationTests(unittest.TestCase):
         self.assertIn("units_sold", text)
         self.assertIn("Do not import or simulate", text)
 
+    def test_report_paths_can_be_relative_to_a_directory(self) -> None:
+        result = validate_inputs(
+            REPO / "data/products.csv", REPO / "validation/sales_negative_quantity.csv"
+        )
+        path = self.directory / "validation_report.txt"
+        write_validation_report(result, path, relative_to=REPO / "config")
+        text = path.read_text(encoding="utf-8")
+        self.assertIn("Products file: ../data/products.csv\n", text)
+        self.assertIn("- ../validation/sales_negative_quantity.csv, row 2:", text)
+        self.assertNotIn(str(REPO), text)
+
 
 if __name__ == "__main__":
     unittest.main()
