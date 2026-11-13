@@ -92,11 +92,11 @@ working/, results/   created by the program (gitignored)
 
 ## Project Workflow
 ### Phase 1 — Configuration
-- [ ] Read `config/core.toml`
-- [ ] Validate required keys, data types, and allowed values
-- [ ] Resolve relative paths based on the TOML file location
-- [ ] Handle invalid configurations with clear error messages
-- [ ] Validate duration, random seed, costs, and policy parameters
+- [x] Read `config/core.toml`
+- [x] Validate required keys, data types, and allowed values
+- [x] Resolve relative paths based on the TOML file location
+- [x] Handle invalid configurations with clear error messages
+- [x] Validate duration, random seed, costs, and policy parameters
 ### Phase 2 - Data Exploration and Preprocessing
 - [ ] Read `products.csv` and `historical_sales.csv`
 - [ ] Check required columns, missing values, and malformed rows
