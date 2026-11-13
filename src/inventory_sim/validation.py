@@ -9,6 +9,7 @@ from functools import partial
 from datetime import date, timedelta
 from pathlib import Path
 
+from inventory_sim.models import Product, SaleRecord
 from inventory_sim.money import discounted_cents, format_cents, to_cents
 
 PRODUCT_COLUMNS = ("product_id", "name", "category", "purchase_cost",
@@ -18,32 +19,6 @@ MIN_HISTORY_DAYS = 30
 MAX_QUANTITY = 1_000_000
 MAX_MONEY_CENTS = 100_000_000
 SHOP_KEY = "SHOP"
-
-
-@dataclass(frozen=True)
-class Product:
-    """A row of products.csv, with money in integer cents."""
-
-    product_id: str
-    name: str
-    category: str
-    purchase_cost_cents: int
-    selling_price_cents: int
-    initial_stock: int
-
-    @property
-    def unit_margin_cents(self) -> int:
-        """Selling price minus purchase cost."""
-        return self.selling_price_cents - self.purchase_cost_cents
-
-
-@dataclass(frozen=True)
-class SaleRecord:
-    """A row of historical_sales.csv."""
-
-    sale_date: date
-    product_id: str
-    units_sold: int
 
 
 @dataclass(frozen=True)
