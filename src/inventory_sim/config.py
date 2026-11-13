@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import math
 import tomllib
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 EXTENSIONS = ("", "promotion", "storage", "policy_tuning")
 
@@ -27,6 +31,12 @@ class SimulationSettings:
 
 
 @dataclass(frozen=True)
+class DemandSettings:
+    model: str
+    mean_source: str
+
+
+@dataclass(frozen=True)
 class CostSettings:
     holding_per_unit_per_day_cents: float
     fixed_per_product_order_cents: int
@@ -45,6 +55,7 @@ class Config:
     source_path: Path
     files: FilePaths
     simulation: SimulationSettings
+    demand: DemandSettings
     costs: CostSettings
     policies: PolicySettings
     extension: str
@@ -53,7 +64,201 @@ class Config:
 
 def load_config(path: str | Path) -> Config:
     """Read a TOML file and return a validated Config."""
-    raise NotImplementedError("load_config")
+    source = Path(path).resolve()
+    data = _read_toml(source)
+    base_dir = source.parent
+    files = _table(data, "files")
+    simulation = _table(data, "simulation")
+    demand = _table(data, "demand")
+    costs = _table(data, "costs")
+    fixed_quantity = _table(data, "policies.fixed_quantity")
+    order_up_to = _table(data, "policies.order_up_to")
+    days = _int(simulation, "simulation", "days", 1)
+    extension = _choice(_table(data, "extension"), "extension", "selected", EXTENSIONS)
+    params = {}
+    if extension:
+        params = dict(_table(data, extension))
+        _EXTENSION_VALIDATORS[extension](params, days)
+    return Config(
+        source_path=source,
+        files=FilePaths(**{key: resolve_path(base_dir, _string(files, "files", key))
+                           for key in ("products", "historical_sales", "database",
+                                       "output_directory")}),
+        simulation=SimulationSettings(
+            days=days,
+            seed=_int(simulation, "simulation", "seed", 0),
+            currency=_string(simulation, "simulation", "currency")
+            if "currency" in simulation else "EUR",
+        ),
+        demand=DemandSettings(
+            model=_choice(demand, "demand", "model", ("poisson",)),
+            mean_source=_choice(demand, "demand", "mean_source", ("historical_daily_mean",)),
+        ),
+        costs=_costs(costs),
+        policies=_policies(fixed_quantity, order_up_to),
+        extension=extension,
+        extension_params=params,
+    )
+
+
+def _read_toml(source: Path) -> dict[str, Any]:
+    try:
+        with source.open("rb") as handle:
+            return tomllib.load(handle)
+    except OSError as exc:
+        raise ConfigError(f"cannot read configuration file {source}: {exc.strerror}") from exc
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
+        raise ConfigError(f"invalid TOML in {source}: {exc}") from exc
+
+
+def _table(data: dict[str, Any], path: str) -> dict[str, Any]:
+    node: Any = data
+    for part in path.split("."):
+        node = node.get(part) if isinstance(node, dict) else None
+    if not isinstance(node, dict):
+        raise ConfigError(f"table [{path}] is missing or is not a table")
+    return node
+
+
+def _value(table: dict[str, Any], where: str, key: str) -> Any:
+    if key not in table:
+        raise ConfigError(f"{where}.{key} is missing")
+    return table[key]
+
+
+def _is_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _int(table: dict[str, Any], where: str, key: str, minimum: int) -> int:
+    value = _value(table, where, key)
+    if not _is_int(value) or value < minimum:
+        kind = "a positive" if minimum == 1 else "a non-negative"
+        raise ConfigError(f"{where}.{key} must be {kind} integer, got {value!r}")
+    return value
+
+
+def _number(table: dict[str, Any], where: str, key: str) -> float:
+    value = _value(table, where, key)
+    if not _is_number(value) or not math.isfinite(value):
+        raise ConfigError(f"{where}.{key} must be a finite number, got {value!r}")
+    return value
+
+
+def _string(table: dict[str, Any], where: str, key: str) -> str:
+    value = _value(table, where, key)
+    if not isinstance(value, str) or not value.strip():
+        raise ConfigError(f"{where}.{key} must be a non-empty string, got {value!r}")
+    return value
+
+
+def _choice(table: dict[str, Any], where: str, key: str, allowed: tuple[str, ...]) -> str:
+    value = _value(table, where, key)
+    if not isinstance(value, str) or value not in allowed:
+        options = ", ".join(repr(option) for option in allowed)
+        raise ConfigError(f"{where}.{key} must be one of {options}, got {value!r}")
+    return value
+
+
+def _list(table: dict[str, Any], where: str, key: str, check: Callable[[Any], bool],
+          item_kind: str, minimum_length: int = 1) -> list[Any]:
+    value = _value(table, where, key)
+    if not isinstance(value, list) or not all(check(item) for item in value):
+        raise ConfigError(f"{where}.{key} must be a list of {item_kind}, got {value!r}")
+    if len(value) < minimum_length:
+        raise ConfigError(f"{where}.{key} must contain at least {minimum_length} "
+                          f"item(s), got {value!r}")
+    if len(set(value)) != len(value):
+        raise ConfigError(f"{where}.{key} must not contain duplicates, got {value!r}")
+    return value
+
+
+def _cents(value: float, where: str, key: str) -> Decimal:
+    if value < 0:
+        raise ConfigError(f"{where}.{key} must be non-negative, got {value!r}")
+    return Decimal(str(value)) * 100
+
+
+def _costs(table: dict[str, Any]) -> CostSettings:
+    holding = _cents(_number(table, "costs", "holding_per_unit_per_day"),
+                     "costs", "holding_per_unit_per_day")
+    fixed_value = _number(table, "costs", "fixed_per_product_order")
+    fixed = _cents(fixed_value, "costs", "fixed_per_product_order")
+    if fixed != fixed.to_integral_value():
+        raise ConfigError("costs.fixed_per_product_order must be a whole number of cents, "
+                          f"got {fixed_value!r}")
+    return CostSettings(float(holding), int(fixed))
+
+
+def _policies(fixed_quantity: dict[str, Any], order_up_to: dict[str, Any]) -> PolicySettings:
+    fixed_where, up_to_where = "policies.fixed_quantity", "policies.order_up_to"
+    up_to_threshold = _int(order_up_to, up_to_where, "threshold", 0)
+    target = _int(order_up_to, up_to_where, "target", 0)
+    if target < up_to_threshold:
+        raise ConfigError(f"{up_to_where}.target must be at least threshold "
+                          f"({up_to_threshold}), got {target}")
+    return PolicySettings(
+        fixed_quantity_threshold=_int(fixed_quantity, fixed_where, "threshold", 0),
+        fixed_quantity_quantity=_int(fixed_quantity, fixed_where, "quantity", 1),
+        order_up_to_threshold=up_to_threshold,
+        order_up_to_target=target,
+    )
+
+
+def _non_empty_str(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def _validate_promotion(table: dict[str, Any], days: int) -> None:
+    _list(table, "promotion", "product_ids", _non_empty_str, "non-empty strings")
+    start = _int(table, "promotion", "start_day", 1)
+    end = _int(table, "promotion", "end_day", 1)
+    if end < start or end > days:
+        raise ConfigError(f"promotion.end_day must be between start_day ({start}) and "
+                          f"simulation.days ({days}), got {end}")
+    discount = _number(table, "promotion", "discount_fraction")
+    if not 0 <= discount < 1:
+        raise ConfigError(f"promotion.discount_fraction must be at least 0 and below 1, "
+                          f"got {discount!r}")
+    multiplier = _number(table, "promotion", "demand_multiplier")
+    if multiplier <= 0:
+        raise ConfigError(f"promotion.demand_multiplier must be greater than 0, "
+                          f"got {multiplier!r}")
+
+
+def _validate_storage(table: dict[str, Any], days: int) -> None:
+    _int(table, "storage", "capacity_units", 1)
+    rules = ("product_id_ascending", "unit_margin_descending")
+    _list(table, "storage", "allocation_rules", lambda item: item in rules,
+          f"rule names ({', '.join(rules)})", minimum_length=2)
+
+
+def _validate_policy_tuning(table: dict[str, Any], days: int) -> None:
+    where = "policy_tuning"
+    _choice(table, where, "policy", ("fixed_quantity",))
+    _list(table, where, "thresholds", lambda item: _is_int(item) and item >= 0,
+          "distinct non-negative integers")
+    _list(table, where, "quantities", lambda item: _is_int(item) and item >= 1,
+          "distinct positive integers")
+    _int(table, where, "selection_runs", 1)
+    _int(table, where, "evaluation_runs", 1)
+    selection_seed = _int(table, where, "selection_seed", 0)
+    evaluation_seed = _int(table, where, "evaluation_seed", 0)
+    if selection_seed == evaluation_seed:
+        raise ConfigError(f"{where}.selection_seed and {where}.evaluation_seed must differ, "
+                          f"both are {selection_seed}")
+    _choice(table, where, "objective", ("mean_operating_result",))
+
+
+_EXTENSION_VALIDATORS: dict[str, Callable[[dict[str, Any], int], None]] = {
+    "promotion": _validate_promotion,
+    "storage": _validate_storage,
+    "policy_tuning": _validate_policy_tuning,
+}
 
 
 def resolve_path(base_dir: Path, value: str) -> Path:
