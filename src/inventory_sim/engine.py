@@ -1,0 +1,31 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from inventory_sim.policies import ReplenishmentPolicy
+
+
+@dataclass
+class SimulationResult:
+    """Daily values per product, each array shaped (days, products)."""
+
+    policy_name: str
+    opening_stock: np.ndarray
+    arrivals: np.ndarray
+    demand: np.ndarray
+    units_sold: np.ndarray
+    lost_sales: np.ndarray
+    closing_stock: np.ndarray
+    orders: np.ndarray
+
+    @property
+    def outstanding_orders(self) -> np.ndarray:
+        return self.orders[-1]
+
+
+def simulate(initial_stock: np.ndarray, demand: np.ndarray,
+             policies: list[ReplenishmentPolicy]) -> SimulationResult:
+    """Run one simulation, with policies[j] applied to product j."""
+    raise NotImplementedError("simulate")

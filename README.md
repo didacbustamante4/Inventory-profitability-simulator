@@ -67,6 +67,28 @@ Rather than focusing exclusively on cost minimisation, the simulator provides a 
 
 ## Project Structure
 
+```
+config/        TOML configurations (core + one per extension); paths resolve relative to the TOML file
+data/          products.csv, historical_sales.csv (course sample data)
+checks/        expected_historical_by_product.csv, to check our SQL summaries
+validation/    intentionally invalid inputs (see validation/README.txt)
+docs/          sample-files README from the course
+src/inventory_sim/
+  config.py      Phase 1  load + validate TOML
+  validation.py  Phase 2  CSV checks, validation_report.txt
+  database.py    Phase 3  SQLite connection, imports, saved runs (schema.sql)
+  queries.py     Phase 3  the four required SQL summaries
+  demand.py      Phase 4  Poisson demand with NumPy
+  policies.py    Phase 5  base policy + FixedQuantity + OrderUpTo
+  engine.py      Phase 6  daily simulation loop
+  metrics.py     Phase 7  financial / operational measures
+  reporting.py   Output   CSVs and report.txt
+  extensions/    promotion / storage / policy_tuning (keep one)
+  cli.py         command-line entry point
+tests/         pytest tests
+working/, results/   created by the program (gitignored)
+```
+
 
 ## Project Workflow
 ### Phase 1 — Configuration
@@ -125,6 +147,18 @@ Rather than focusing exclusively on cost minimisation, the simulator provides a 
 
 
 ## Installation and Usage
+
+Requires Python 3.11+ (for `tomllib`).
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -e ".[test]"
+pytest
+
+python -m inventory_sim --config config/core.toml run-all
+# or one step at a time: init-db, import, summary, simulate
+```
 
 
 ## Team Contributions
