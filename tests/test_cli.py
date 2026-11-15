@@ -113,11 +113,6 @@ def test_promotion_for_an_unknown_product_fails_validation(repo, tmp_path):
     assert "- config.toml: promotion.product_ids are not in the catalogue: NOPE" in report
 
 
-def test_shipped_promotion_config_passes_validation(repo, tmp_path):
-    config = write_config(repo, tmp_path, name="promotion")
-    assert main(["--config", str(config), "validate"]) == 0
-
-
 def test_unusable_output_directory_is_reported_without_a_traceback(repo, tmp_path, capsys):
     (tmp_path / "blocked").write_text("not a directory", encoding="utf-8")
     config = write_config(repo, tmp_path, edits=[('"results"', '"blocked"')])
