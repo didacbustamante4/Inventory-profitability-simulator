@@ -14,7 +14,8 @@ from inventory_sim.demand import estimate_daily_means
 from inventory_sim.extensions import check_extension
 from inventory_sim.money import format_cents
 from inventory_sim.queries import (best_sellers, history_matrix, revenue_by_category,
-                                   simulation_run_summary, units_and_revenue_by_product)
+                                   sales_matrix, simulation_run_summary, stored_products,
+                                   units_and_revenue_by_product)
 from inventory_sim.reporting import (VALIDATION_REPORT, write_daily_simulation,
                                      write_historical_summary, write_policy_comparison,
                                      write_report, write_validation_report)
@@ -28,6 +29,10 @@ EXIT_VALIDATION_FAILED = 1
 EXIT_CONFIG_ERROR = 2
 EXIT_DATABASE_ERROR = 3
 EXIT_FILE_ERROR = 4
+
+
+class DatabaseMismatchError(Exception):
+    """The database does not hold exactly the validated inputs."""
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -127,10 +132,12 @@ def run_simulate(config: Config, args: argparse.Namespace, inputs: ValidationRes
     """Simulate every scenario, store the runs and write the output files."""
     products = sorted(inputs.products.values(), key=lambda product: product.product_id)
     with connect(config.files.database) as conn:
-        product_ids, history = history_matrix(conn)
-        if product_ids != [product.product_id for product in products] or len(history) == 0:
-            raise sqlite3.DataError("the database does not hold the products and sales of the "
-                                    "input files")
+        _, history = history_matrix(conn)
+        expected = sales_matrix([product.product_id for product in products], inputs.sales)
+        if stored_products(conn) != products or not np.array_equal(history, expected):
+            raise DatabaseMismatchError(
+                "the database does not match the input files; run import, or delete the "
+                "database file if the catalogue changed")
         runs = run_scenarios(config, products, estimate_daily_means(history))
         runs = save_runs(conn, config, runs)
         categories = revenue_by_category(conn)
@@ -176,6 +183,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ConfigError as exc:
         print(f"configuration error: {exc}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
+    except DatabaseMismatchError as exc:
+        print(f"database error: {exc}", file=sys.stderr)
+        return EXIT_DATABASE_ERROR
     except sqlite3.Error as exc:
         print(f"database error: {exc}; run init-db and import first", file=sys.stderr)
         return EXIT_DATABASE_ERROR

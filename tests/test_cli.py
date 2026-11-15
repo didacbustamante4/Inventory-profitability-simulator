@@ -83,7 +83,25 @@ def test_simulate_rejects_a_database_from_a_different_catalogue(repo, tmp_path, 
     kept = [line for line in sales.read_text(encoding="utf-8").splitlines() if "P008" not in line]
     sales.write_text("\n".join(kept) + "\n", encoding="utf-8")
     assert main(["--config", str(config), "simulate"]) == 3
-    assert "does not hold the products and sales" in capsys.readouterr().err
+    assert "the database does not match the input files" in capsys.readouterr().err
+
+
+def test_simulate_rejects_a_price_edited_after_the_import(repo, tmp_path, capsys):
+    config = write_config(repo, tmp_path)
+    assert main(["--config", str(config), "import"]) == 0
+    products = tmp_path / "products.csv"
+    products.write_text(products.read_text(encoding="utf-8").replace(",2.50,", ",2.60,", 1),
+                        encoding="utf-8")
+    assert main(["--config", str(config), "simulate"]) == 3
+    assert "run import, or delete the database file" in capsys.readouterr().err
+
+
+def test_simulate_rejects_a_database_with_a_stale_product(repo, tmp_path):
+    config = write_config(repo, tmp_path)
+    assert main(["--config", str(config), "import"]) == 0
+    with sqlite3.connect(tmp_path / "working" / "inventory.sqlite") as conn:
+        conn.execute("INSERT INTO products VALUES ('OLD', 'Old', 'Other', 100, 200, 1)")
+    assert main(["--config", str(config), "simulate"]) == 3
 
 
 def test_promotion_for_an_unknown_product_fails_validation(repo, tmp_path):
