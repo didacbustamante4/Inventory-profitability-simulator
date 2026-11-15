@@ -1,8 +1,13 @@
+import csv
 import os
 from collections.abc import Iterable
 from pathlib import Path
 
-from inventory_sim.models import DailyResultRow, ProductSalesRow, RunSummaryRow
+from inventory_sim.config import Config
+from inventory_sim.models import (SHOP_KEY, BestSellerRow, CategoryRevenueRow,
+                                  ProductSalesRow)
+from inventory_sim.money import format_cents
+from inventory_sim.scenarios import BASELINE, PROMOTION, ScenarioRun
 from inventory_sim.validation import ValidationResult
 
 VALIDATION_REPORT = "validation_report.txt"
@@ -12,6 +17,25 @@ OUTPUT_FILES = (
     "policy_comparison.csv",
     VALIDATION_REPORT,
     "report.txt",
+)
+
+ASSUMPTIONS = (
+    "Historical sales equal historical demand; the shop had no shortages in that period.",
+    "Daily demand per product is an independent Poisson count with the historical daily mean.",
+    "Prices and purchase costs are constant, except promoted prices during the promotion.",
+    "An order placed at the end of a day arrives the next morning.",
+    "Unmet demand is lost; it is not carried over to later days.",
+    "Holding cost is charged on end-of-day stock; the fixed order cost is charged once per "
+    "product order with a positive quantity.",
+    "An order placed on the final day is charged but has not arrived when the run ends.",
+    "Unsold stock is not an expense; it is reported separately at purchase cost.",
+)
+LIMITATIONS = (
+    "The results come from one seeded demand path, so they do not measure uncertainty.",
+    "Demand has no trend, seasonality or correlation between products.",
+    "Supply is unlimited and the lead time is always one day.",
+    "The promotion demand multiplier is an assumption from the configuration, not an "
+    "estimate from data.",
 )
 
 
@@ -52,19 +76,164 @@ def write_validation_report(result: ValidationResult, path: Path,
                 stream.write(f"- {location}: {item.message}\n")
 
 
+def _write_csv(path: Path, header: list[str], rows: Iterable[list[object]]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream, lineterminator="\n")
+        writer.writerow(header)
+        writer.writerows(rows)
+
+
 def write_historical_summary(path: Path, rows: Iterable[ProductSalesRow]) -> None:
-    raise NotImplementedError("write_historical_summary")
+    """Write historical_summary.csv in the layout of the checks file."""
+    _write_csv(
+        path,
+        ["product_id", "days", "units_sold", "mean_daily_units", "revenue",
+         "cost_of_goods_sold", "gross_profit"],
+        ([row.product_id, row.days, row.units_sold, f"{row.mean_daily_units:.8f}",
+          format_cents(row.revenue_cents), format_cents(row.cogs_cents),
+          format_cents(row.revenue_cents - row.cogs_cents)] for row in rows))
 
 
-def write_daily_simulation(path: Path, rows: Iterable[DailyResultRow]) -> None:
-    raise NotImplementedError("write_daily_simulation")
+def write_daily_simulation(path: Path, runs: list[ScenarioRun]) -> None:
+    """Write daily_simulation.csv with one row per run, day and product."""
+    _write_csv(
+        path,
+        ["run_id", "scenario", "policy", "day", "product_id", "opening_stock", "arrivals", "demand",
+         "units_sold", "lost_sales", "closing_stock", "order_quantity", "revenue", "cogs",
+         "holding_cost", "ordering_cost"],
+        ([_run_id_cell(run), run.scenario, run.policy.name, row.day, row.product_id, row.opening_stock,
+          row.arrivals, row.demand, row.units_sold, row.lost_sales, row.closing_stock,
+          row.order_quantity, format_cents(row.revenue_cents), format_cents(row.cogs_cents),
+          format_cents(row.holding_cost_cents), format_cents(row.ordering_cost_cents)]
+         for run in runs for row in run.daily))
 
 
-def write_policy_comparison(path: Path, rows: Iterable[RunSummaryRow]) -> None:
-    raise NotImplementedError("write_policy_comparison")
+def _run_id_cell(run: ScenarioRun) -> int | str:
+    return "" if run.run_id is None else run.run_id
 
 
-def write_report(path: Path, *, comparison: Iterable[RunSummaryRow],
-                 recommendation: str, assumptions: list[str],
-                 limitations: list[str]) -> None:
-    raise NotImplementedError("write_report")
+def _rate_cell(rate: float | None) -> str:
+    return "" if rate is None else f"{rate:.4f}"
+
+
+def _rate_text(rate: float | None) -> str:
+    return "n/a" if rate is None else f"{rate * 100:.1f}%"
+
+
+def write_policy_comparison(path: Path, runs: list[ScenarioRun]) -> None:
+    """Write policy_comparison.csv with a row per run and product, then a SHOP row."""
+    rows = ([_run_id_cell(run), run.scenario, run.policy.name, key, m.demand, m.units_sold, m.lost_sales,
+             _rate_cell(m.fulfilment_rate), format_cents(m.revenue_cents),
+             format_cents(m.cogs_cents), format_cents(m.gross_profit_cents),
+             format_cents(m.holding_cost_cents), format_cents(m.ordering_cost_cents),
+             format_cents(m.operating_result_cents), m.final_stock,
+             format_cents(m.final_inventory_value_cents), m.outstanding_order_units]
+            for run in runs for key, m in run.measures.items())
+    _write_csv(
+        path,
+        ["run_id", "scenario", "policy", "product_id", "demand", "units_sold", "lost_sales",
+         "fulfilment_rate", "revenue", "cogs", "gross_profit", "holding_cost", "ordering_cost",
+         "operating_result", "final_stock", "final_inventory_value",
+         "outstanding_order_units"],
+        rows)
+
+
+def recommendation(runs: list[ScenarioRun]) -> str:
+    """One sentence naming the policy with the higher shop operating result, or a tie."""
+    scenario = runs[0].scenario
+    best, other = sorted(runs, key=lambda run: run.measures[SHOP_KEY].operating_result_cents,
+                         reverse=True)[:2]
+    best_result = best.measures[SHOP_KEY].operating_result_cents
+    gap = best_result - other.measures[SHOP_KEY].operating_result_cents
+    if gap == 0:
+        return (f"{scenario}: both policies have the same operating result "
+                f"({format_cents(best_result)} EUR).")
+    return (f"{scenario}: {best.policy.name} has the higher operating result, "
+            f"by {format_cents(gap)} EUR.")
+
+
+def _scenarios(runs: list[ScenarioRun]) -> dict[str, list[ScenarioRun]]:
+    grouped: dict[str, list[ScenarioRun]] = {}
+    for run in runs:
+        grouped.setdefault(run.scenario, []).append(run)
+    return grouped
+
+
+def _policy_block(run: ScenarioRun) -> list[str]:
+    m = run.measures[SHOP_KEY]
+    params = ", ".join(f"{name}={value}" for name, value in run.policy.params.items())
+    return [
+        f"Policy: {run.policy.name} ({params})",
+        f"  Run id: {'n/a' if run.run_id is None else run.run_id}",
+        f"  Demand: {m.demand} units",
+        f"  Units sold: {m.units_sold}",
+        f"  Lost sales: {m.lost_sales}",
+        f"  Fulfilment rate: {_rate_text(m.fulfilment_rate)}",
+        f"  Revenue: {format_cents(m.revenue_cents)} EUR",
+        f"  Cost of goods sold: {format_cents(m.cogs_cents)} EUR",
+        f"  Gross profit: {format_cents(m.gross_profit_cents)} EUR",
+        f"  Holding cost: {format_cents(m.holding_cost_cents)} EUR",
+        f"  Ordering cost: {format_cents(m.ordering_cost_cents)} EUR",
+        f"  Operating result: {format_cents(m.operating_result_cents)} EUR",
+        f"  Final stock: {m.final_stock} units "
+        f"(value {format_cents(m.final_inventory_value_cents)} EUR)",
+        f"  Outstanding order units: {m.outstanding_order_units}",
+    ]
+
+
+def _signed_money(cents: int) -> str:
+    return f"+{format_cents(cents)}" if cents > 0 else format_cents(cents)
+
+
+def _promotion_effect(grouped: dict[str, list[ScenarioRun]]) -> list[str]:
+    lines = ["PROMOTION EFFECT (promotion minus baseline, shop totals)"]
+    for base, promoted in zip(grouped[BASELINE], grouped[PROMOTION]):
+        before, after = base.measures[SHOP_KEY], promoted.measures[SHOP_KEY]
+        revenue = after.revenue_cents - before.revenue_cents
+        result = after.operating_result_cents - before.operating_result_cents
+        lines.append(f"{promoted.policy.name}: revenue {_signed_money(revenue)} EUR, "
+                     f"operating result {_signed_money(result)} EUR, "
+                     f"lost sales {after.lost_sales - before.lost_sales:+d} units")
+    return lines
+
+
+def write_report(path: Path, config: Config, runs: list[ScenarioRun], *,
+                 numpy_version: str,
+                 category_revenue: Iterable[CategoryRevenueRow] = (),
+                 best_sellers: Iterable[BestSellerRow] = ()) -> None:
+    """Write report.txt with the setup, results per scenario, recommendation and caveats."""
+    grouped = _scenarios(runs)
+    lines = [
+        "INVENTORY AND PROFITABILITY REPORT",
+        "",
+        f"Configuration file: {config.source_path.name}",
+        f"Days: {config.simulation.days}",
+        f"Seed: {config.simulation.seed}",
+        f"Currency: {config.simulation.currency}",
+        f"Random numbers: NumPy {numpy_version}, numpy.random.default_rng (PCG64)",
+        f"Extension: {config.extension or 'none'}",
+        "",
+    ]
+    category_revenue, best_sellers = list(category_revenue), list(best_sellers)
+    if category_revenue or best_sellers:
+        lines.append("HISTORICAL SALES")
+        lines += [f"Revenue, {row.category}: {format_cents(row.revenue_cents)} EUR"
+                  for row in category_revenue]
+        lines += [f"Best seller {rank}: {row.product_id} {row.name}, {row.units_sold} units"
+                  for rank, row in enumerate(best_sellers, start=1)]
+        lines.append("")
+    for scenario, scenario_runs in grouped.items():
+        lines += [f"SCENARIO: {scenario}", ""]
+        for run in scenario_runs:
+            lines += _policy_block(run) + [""]
+    lines += ["RECOMMENDATION"]
+    lines += [recommendation(scenario_runs) for scenario_runs in grouped.values()]
+    lines.append("")
+    if PROMOTION in grouped and BASELINE in grouped:
+        lines += _promotion_effect(grouped) + [""]
+    lines += ["ASSUMPTIONS"] + [f"- {item}" for item in ASSUMPTIONS] + [""]
+    lines += ["LIMITATIONS"] + [f"- {item}" for item in LIMITATIONS]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="\n") as stream:
+        stream.write("\n".join(lines) + "\n")

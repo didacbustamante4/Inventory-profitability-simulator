@@ -49,8 +49,11 @@ class ProductSalesRow(NamedTuple):
     """Historical units sold and revenue of one product."""
 
     product_id: str
+    days: int
     units_sold: int
+    mean_daily_units: float
     revenue_cents: int
+    cogs_cents: int
 
 
 class CategoryRevenueRow(NamedTuple):

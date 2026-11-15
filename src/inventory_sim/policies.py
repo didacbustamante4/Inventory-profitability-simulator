@@ -20,7 +20,13 @@ class ReplenishmentPolicy(ABC):
         self.threshold = _integer("threshold", threshold, 0)
 
     def needs_order(self, stock: int) -> bool:
+        """Whether the stock is strictly below the threshold."""
         return stock < self.threshold
+
+    @property
+    @abstractmethod
+    def params(self) -> dict[str, int]:
+        """The settings of this policy, for storing with a run."""
 
     @abstractmethod
     def order_quantity(self, stock: int) -> int:
@@ -36,7 +42,13 @@ class FixedQuantityPolicy(ReplenishmentPolicy):
         super().__init__(threshold)
         self.quantity = _integer("quantity", quantity, 1)
 
+    @property
+    def params(self) -> dict[str, int]:
+        """The threshold and the fixed quantity."""
+        return {"threshold": self.threshold, "quantity": self.quantity}
+
     def order_quantity(self, stock: int) -> int:
+        """The fixed quantity when below the threshold, otherwise 0."""
         return self.quantity if self.needs_order(stock) else 0
 
 
@@ -49,5 +61,11 @@ class OrderUpToPolicy(ReplenishmentPolicy):
         super().__init__(threshold)
         self.target = _integer("target", target, self.threshold)
 
+    @property
+    def params(self) -> dict[str, int]:
+        """The threshold and the target."""
+        return {"threshold": self.threshold, "target": self.target}
+
     def order_quantity(self, stock: int) -> int:
+        """Units to reach the target when below the threshold, otherwise 0."""
         return self.target - stock if self.needs_order(stock) else 0

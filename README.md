@@ -81,6 +81,7 @@ src/inventory_sim/
   database.py    Phase 3  SQLite connection, imports, saved runs (schema.sql)
   queries.py     Phase 3  the four required SQL summaries
   demand.py      Phase 4  Poisson demand with NumPy
+  scenarios.py   Phase 6  baseline and promotion runs for both policies
   policies.py    Phase 5  base policy + FixedQuantity + OrderUpTo
   engine.py      Phase 6  daily simulation loop
   metrics.py     Phase 7  financial / operational measures
@@ -129,7 +130,7 @@ working/, results/   created by the program (gitignored)
 - [x] Generate a NumPy matrix of non-negative integers with dimensions days × products
 - [x] Set a random seed and document the random number generator
 - [x] Verify matrix shape, product order, and reproducibility
-- [ ] Reuse exactly the same demand data when comparing policies
+- [x] Reuse exactly the same demand data when comparing policies
 
 ### Phase 5 - OOP-reordering policy
 - [x] Define the base class for reorder policies
@@ -137,11 +138,29 @@ working/, results/   created by the program (gitignored)
 - [x] Implement the Order-Up-To subclass
 - [x] Use a strictly less-than threshold, not less-than-or-equal-to
 - [x] Handle zero-quantity orders and invalid parameters
-- [ ] Verify that the simulation engine can use both classes without duplicating logic
-### Phase 6 - Simulation Engine 
+- [x] Verify that the simulation engine can use both classes without duplicating logic
+### Phase 6 - Simulation Engine
+- [x] Simulate every day for all products with NumPy arrays shaped days x products
+- [x] Apply the policy of each product at the end of the day and deliver the order the next morning
+- [x] Lose unmet demand instead of carrying it over
+- [x] Test hand-checked runs, a one-day run, a zero threshold and stock conservation
 ### Phase 7 - Financial Performance
-### Extension 
-### Output and reporting 
+- [x] Compute revenue, COGS, gross profit, holding cost, ordering cost and operating result in integer cents
+- [x] Compute units sold, lost sales, fulfilment rate, final stock and final inventory value
+- [x] Report every measure per product and for the whole shop
+- [x] Produce daily result rows that add up to the measures
+### Extension
+- [x] Run the promotion scenario beside the baseline with the same seed
+- [x] Apply the discounted price and the higher demand only to the promoted products and days
+- [x] Compare promotion and baseline in `report.txt`
+### Output and reporting
+- [x] Write `daily_simulation.csv` and `policy_comparison.csv` with a run id on every row
+- [x] Write `historical_summary.csv` in the layout of the supplied checks
+- [x] Write `report.txt` with the recommendation, assumptions and limitations
+- [x] Wire `init-db`, `import`, `summary`, `simulate` and `run-all` into the command line
+
+### Team split
+- [ ] Split the project by section and have each section committed from its owner's account, so the work is divided evenly across the team
 
 
 
@@ -153,7 +172,7 @@ From `start_day` to `end_day`, both included, the listed products are sold at a 
 
 **Prices.** The selling price of a promoted product is reduced by `discount_fraction` (0.10 means 10 percent) and rounded half up to whole cents. Purchase costs do not change.
 
-**Demand.** The promotion case starts from the same demand array as the no-promotion case. On promoted days and products it adds extra demand drawn from a Poisson distribution with mean (multiplier - 1) x mean daily demand, using a second random stream. The sum of two independent Poisson counts is also Poisson, so promoted demand has mean multiplier x mean daily demand. With a multiplier below 1, each unit of baseline demand is kept with probability equal to the multiplier.
+**Demand.** The promotion case starts from the same demand array as the no-promotion case. On promoted days and products it adds extra demand drawn from a Poisson distribution with mean (multiplier - 1) x mean daily demand, using a second random stream, `numpy.random.default_rng([seed, 1])`. The sum of two independent Poisson counts is also Poisson, so promoted demand has mean multiplier x mean daily demand. With a multiplier below 1, each unit of baseline demand is kept with probability equal to the multiplier.
 
 Every other day and product has exactly the same demand in both cases, so any difference between the cases comes from the promotion alone. Within each case both policies receive the same demand array.
 
@@ -163,15 +182,40 @@ The mean daily demand of each product is the average of its `units_sold` over th
 
 Future demand is drawn from a Poisson distribution with that mean, independently for every day and product. A Poisson draw is a non-negative whole number that varies from day to day around the average, which suits counts of units sold.
 
-The result is an integer array with one row per simulated day and one column per product, in the same order as the means it is given. Random numbers come from `numpy.random.default_rng(seed)`, NumPy's PCG64 generator, with the seed from `[simulation]` in the configuration. The same seed, inputs and NumPy version reproduce the same array. Development and testing used NumPy 2.5.4.
+The result is an integer array with one row per simulated day and one column per product, in the same order as the means it is given. Random numbers come from `numpy.random.default_rng(seed)`, NumPy's PCG64 generator, with the seed from `[simulation]` in the configuration. The promotion experiment draws its extra demand from a second stream, `numpy.random.default_rng([seed, 1])`, so the baseline array does not change. The same seed, inputs and NumPy version reproduce the same array. Development and testing used NumPy 2.5.4.
 
-## Demand Generation
+## Simulation and Measures
 
-The mean daily demand of each product is the average of its `units_sold` over the whole historical window. Historical sales are taken to equal demand, because the shop had no stock shortages in that period.
+Each day, for every product, the simulation does these steps in this order:
 
-Future demand is drawn from a Poisson distribution with that mean, independently for every day and product. A Poisson draw is a non-negative whole number that varies from day to day around the average, which suits counts of units sold.
+1. The opening stock is yesterday's closing stock (the initial stock on day 1).
+2. The arrivals are yesterday's order quantity (0 on day 1).
+3. Units sold are the smaller of demand and opening stock plus arrivals. Lost sales are demand minus units sold and are not carried over.
+4. Closing stock is opening stock plus arrivals minus units sold.
+5. The policy sets the order quantity from the closing stock, also on the final day.
 
-The result is an integer array with one row per simulated day and one column per product, in the same order as the means it is given. Random numbers come from `numpy.random.default_rng(seed)`, NumPy's PCG64 generator, with the seed from `[simulation]` in the configuration. The same seed, inputs and NumPy version reproduce the same array. Development and testing used NumPy 2.5.4.
+Definitions, all money in integer cents:
+
+- Revenue is units sold times the selling price (the day's price during a promotion).
+- COGS is units sold times the purchase cost. Unsold stock is not an expense; it is reported as final inventory value, final stock times purchase cost.
+- Holding cost is closing stock times the holding rate, every day.
+- Ordering cost is the fixed order cost on each day and product with an order quantity above zero, including the final day.
+- Gross profit is revenue minus COGS. Operating result is gross profit minus holding and ordering cost.
+- Fulfilment rate is units sold divided by demand, empty (`n/a` in the report) when demand is 0. The shop rate uses shop totals.
+- An order placed on the final day is charged, shown as outstanding order units, and not counted in final stock.
+- Shop measures are the sums of the product measures.
+
+## Output Files
+
+Output files are replaced on every run. Each `simulate` adds new runs to the database, so the database keeps the runs of earlier executions. Every run has a `run_id`, empty in the CSV files only if the run was not stored. Money is written with two decimals and days start at 1.
+
+| File | Columns |
+|---|---|
+| `historical_summary.csv` | `product_id, days, units_sold, mean_daily_units, revenue, cost_of_goods_sold, gross_profit` |
+| `daily_simulation.csv` | `run_id, scenario, policy, day, product_id, opening_stock, arrivals, demand, units_sold, lost_sales, closing_stock, order_quantity, revenue, cogs, holding_cost, ordering_cost` |
+| `policy_comparison.csv` | `run_id, scenario, policy, product_id, demand, units_sold, lost_sales, fulfilment_rate, revenue, cogs, gross_profit, holding_cost, ordering_cost, operating_result, final_stock, final_inventory_value, outstanding_order_units`, one row per product and a `SHOP` row per run |
+| `validation_report.txt` | the input checks |
+| `report.txt` | configuration, historical sales, results per scenario and policy, recommendation, promotion effect (promotion minus baseline revenue, operating result and lost sales), assumptions and limitations |
 
 ## Input Files and Rounding
 
@@ -220,6 +264,17 @@ pytest
 python -m inventory_sim --config config/core.toml run-all
 # or one step at a time: validate, init-db, import, summary, simulate
 ```
+
+To reproduce the demonstration, run both configurations:
+
+```bash
+python -m inventory_sim --config config/core.toml run-all
+python -m inventory_sim --config config/promotion.toml run-all
+```
+
+The results go to `results/core` and `results/promotion`.
+
+`summary` and `run-all` also print revenue by category, the best sellers and the saved runs. The best sellers cover the dates given with `--start-date` and `--end-date` (`YYYY-MM-DD`, default all dates), for example `python -m inventory_sim --config config/core.toml --start-date 2024-01-01 --end-date 2024-01-31 summary`. A bad date, or a start date after the end date, is a usage error.
 
 `validate`, `import`, `simulate` and `run-all` check the input CSVs first and write `validation_report.txt` to the configured output directory. With the promotion extension selected, the promoted product ids must also exist in the catalogue, and the discounted price of each promoted product must not fall below its purchase cost.
 
