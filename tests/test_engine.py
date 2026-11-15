@@ -9,14 +9,13 @@ DEMAND = np.array([[4], [3], [0], [10]])
 
 def test_fixed_quantity_hand_checked_run():
     r = simulate(np.array([5]), DEMAND, [FixedQuantityPolicy(threshold=3, quantity=4)])
-    assert r.policy_name == "fixed_quantity"
     assert r.opening_stock[:, 0].tolist() == [5, 1, 2, 6]
     assert r.arrivals[:, 0].tolist() == [0, 4, 4, 0]
     assert r.units_sold[:, 0].tolist() == [4, 3, 0, 6]
     assert r.lost_sales[:, 0].tolist() == [0, 0, 0, 4]
     assert r.closing_stock[:, 0].tolist() == [1, 2, 6, 0]
     assert r.order_quantity[:, 0].tolist() == [4, 4, 0, 4]
-    assert r.outstanding_order_units.tolist() == [4]
+    assert r.order_quantity[-1].tolist() == [4]
 
 
 def test_order_up_to_hand_checked_run():

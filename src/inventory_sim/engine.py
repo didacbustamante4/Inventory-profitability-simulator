@@ -9,7 +9,6 @@ from inventory_sim.policies import ReplenishmentPolicy
 class SimulationResult:
     """Daily values per product, each array shaped (days, products)."""
 
-    policy_name: str
     opening_stock: np.ndarray
     arrivals: np.ndarray
     demand: np.ndarray
@@ -17,11 +16,6 @@ class SimulationResult:
     lost_sales: np.ndarray
     closing_stock: np.ndarray
     order_quantity: np.ndarray
-
-    @property
-    def outstanding_order_units(self) -> np.ndarray:
-        """Units ordered on the final day, which have not arrived when the run ends."""
-        return self.order_quantity[-1]
 
 
 def simulate(initial_stock: np.ndarray, demand: np.ndarray,
@@ -44,5 +38,4 @@ def simulate(initial_stock: np.ndarray, demand: np.ndarray,
         incoming = np.array([policy.order_quantity(int(level))
                              for policy, level in zip(policies, stock)], dtype=np.int64)
         orders[day] = incoming
-    return SimulationResult(policies[0].name, opening, arrivals, demand, sold, lost, closing,
-                            orders)
+    return SimulationResult(opening, arrivals, demand, sold, lost, closing, orders)
