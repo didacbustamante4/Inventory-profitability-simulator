@@ -7,12 +7,7 @@ from inventory_sim.policies import ReplenishmentPolicy
 
 @dataclass
 class SimulationResult:
-    """Daily values per product, each array shaped (days, products).
-
-    opening_stock is the stock before the morning arrival, so closing_stock equals
-    opening_stock + arrivals - units_sold. order_quantity[d] is placed at the end of day d and
-    arrives the next morning, so the last row is still outstanding when the run ends.
-    """
+    """Daily values per product, each array shaped (days, products)."""
 
     policy_name: str
     opening_stock: np.ndarray

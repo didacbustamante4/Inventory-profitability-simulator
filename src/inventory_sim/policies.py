@@ -3,7 +3,6 @@ from numbers import Integral
 
 
 def _integer(name: str, value: object, minimum: int) -> int:
-    """value as a plain int, which is at least minimum."""
     if not isinstance(value, Integral) or isinstance(value, bool):
         raise ValueError(f"{name} must be an integer")
     if value < minimum:
