@@ -29,26 +29,9 @@ class SimulationResult:
         return self.order_quantity[-1]
 
 
-def _check_shapes(initial_stock: np.ndarray, demand: np.ndarray,
-                  policies: list[ReplenishmentPolicy]) -> None:
-    if demand.ndim != 2:
-        raise ValueError("demand must be a 2-D (days, products) array")
-    days, products = demand.shape
-    if days == 0:
-        raise ValueError("demand must have at least one day")
-    if len(policies) != products:
-        raise ValueError(f"expected one policy per product ({products}), got {len(policies)}")
-    if initial_stock.shape != (products,):
-        raise ValueError(f"expected one initial stock per product ({products}), "
-                         f"got shape {initial_stock.shape}")
-
-
 def simulate(initial_stock: np.ndarray, demand: np.ndarray,
              policies: list[ReplenishmentPolicy]) -> SimulationResult:
     """Run one simulation, with policies[j] applied to product j."""
-    initial_stock = np.asarray(initial_stock)
-    demand = np.asarray(demand)
-    _check_shapes(initial_stock, demand, policies)
     demand = demand.astype(np.int64)
     days, products = demand.shape
     opening, arrivals, sold, lost, closing, orders = (

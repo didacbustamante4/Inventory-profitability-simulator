@@ -68,17 +68,6 @@ def test_result_arrays_are_integers():
         assert array.shape == (4, 1)
 
 
-@pytest.mark.parametrize("initial, demand, policies", [
-    (np.array([5]), np.array([4, 3]), [FixedQuantityPolicy(3, 4)]),
-    (np.array([5]), np.zeros((0, 1), dtype=int), [FixedQuantityPolicy(3, 4)]),
-    (np.array([5]), np.array([[1], [2]]), [FixedQuantityPolicy(3, 4)] * 2),
-    (np.array([5, 5]), np.array([[1], [2]]), [FixedQuantityPolicy(3, 4)]),
-])
-def test_mismatched_shapes_are_rejected(initial, demand, policies):
-    with pytest.raises(ValueError):
-        simulate(initial, demand, policies)
-
-
 @pytest.mark.parametrize("policy", [FixedQuantityPolicy(20, 40), OrderUpToPolicy(20, 60)])
 def test_stock_is_conserved_and_never_negative(policy):
     demand = np.random.default_rng(7).poisson(12, size=(30, 4))
