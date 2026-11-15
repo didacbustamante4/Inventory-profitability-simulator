@@ -54,6 +54,23 @@ def test_policy_comparison_has_product_rows_and_a_shop_row(repo, catalogue_and_m
     assert rows[17]["product_id"] == SHOP_KEY
 
 
+def test_promotion_comparison_rows_hold_promotion_minus_baseline(repo, catalogue_and_means,
+                                                                  tmp_path):
+    _, runs = build_runs(repo, catalogue_and_means, "promotion")
+    write_policy_comparison(tmp_path / "comparison.csv", runs)
+    rows = list(csv.DictReader(read_lines(tmp_path / "comparison.csv")))
+    assert len(rows) == 4 * 9 + 2
+    for row, base, promoted in zip(rows[-2:], runs[:2], runs[2:]):
+        before, after = base.measures[SHOP_KEY], promoted.measures[SHOP_KEY]
+        assert row["scenario"] == "promotion_minus_baseline"
+        assert (row["run_id"], row["product_id"], row["fulfilment_rate"]) == ("", SHOP_KEY, "")
+        assert row["policy"] == promoted.policy.name
+        assert row["lost_sales"] == str(after.lost_sales - before.lost_sales)
+        assert row["revenue"] == format_cents(after.revenue_cents - before.revenue_cents)
+        assert row["operating_result"] == format_cents(
+            after.operating_result_cents - before.operating_result_cents)
+
+
 def test_zero_demand_is_written_as_an_empty_fulfilment_cell(repo, catalogue_and_means, tmp_path):
     config, runs = build_runs(repo, catalogue_and_means, zero_demand=True)
     write_policy_comparison(tmp_path / "comparison.csv", runs)

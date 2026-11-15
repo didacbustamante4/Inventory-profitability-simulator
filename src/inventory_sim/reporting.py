@@ -1,4 +1,5 @@
 import csv
+import dataclasses
 import os
 from collections.abc import Iterable
 from pathlib import Path
@@ -6,6 +7,7 @@ from pathlib import Path
 from inventory_sim.config import Config
 from inventory_sim.models import (SHOP_KEY, BestSellerRow, CategoryRevenueRow,
                                   ProductSalesRow)
+from inventory_sim.metrics import Measures
 from inventory_sim.money import format_cents
 from inventory_sim.scenarios import BASELINE, PROMOTION, ScenarioRun
 from inventory_sim.validation import ValidationResult
@@ -121,15 +123,32 @@ def _rate_text(rate: float | None) -> str:
     return "n/a" if rate is None else f"{rate * 100:.1f}%"
 
 
+def _comparison_row(run_id: int | str, scenario: str, policy: str, key: str,
+                    m: Measures) -> list[object]:
+    return [run_id, scenario, policy, key, m.demand, m.units_sold, m.lost_sales,
+            _rate_cell(m.fulfilment_rate), format_cents(m.revenue_cents),
+            format_cents(m.cogs_cents), format_cents(m.gross_profit_cents),
+            format_cents(m.holding_cost_cents), format_cents(m.ordering_cost_cents),
+            format_cents(m.operating_result_cents), m.final_stock,
+            format_cents(m.final_inventory_value_cents), m.outstanding_order_units]
+
+
+def _difference(promoted: ScenarioRun, base: ScenarioRun) -> Measures:
+    after, before = promoted.measures[SHOP_KEY], base.measures[SHOP_KEY]
+    changes = {field.name: getattr(after, field.name) - getattr(before, field.name)
+               for field in dataclasses.fields(Measures) if field.name != "fulfilment_rate"}
+    return Measures(**changes, fulfilment_rate=None)
+
+
 def write_policy_comparison(path: Path, runs: list[ScenarioRun]) -> None:
-    """Write policy_comparison.csv with a row per run and product, then a SHOP row."""
-    rows = ([_run_id_cell(run), run.scenario, run.policy.name, key, m.demand, m.units_sold, m.lost_sales,
-             _rate_cell(m.fulfilment_rate), format_cents(m.revenue_cents),
-             format_cents(m.cogs_cents), format_cents(m.gross_profit_cents),
-             format_cents(m.holding_cost_cents), format_cents(m.ordering_cost_cents),
-             format_cents(m.operating_result_cents), m.final_stock,
-             format_cents(m.final_inventory_value_cents), m.outstanding_order_units]
-            for run in runs for key, m in run.measures.items())
+    """Write policy_comparison.csv: each run's products and SHOP, then promotion minus baseline."""
+    rows = [_comparison_row(_run_id_cell(run), run.scenario, run.policy.name, key, m)
+            for run in runs for key, m in run.measures.items()]
+    grouped = _scenarios(runs)
+    if PROMOTION in grouped:
+        rows += [_comparison_row("", "promotion_minus_baseline", promoted.policy.name, SHOP_KEY,
+                                 _difference(promoted, base))
+                 for base, promoted in zip(grouped[BASELINE], grouped[PROMOTION])]
     _write_csv(
         path,
         ["run_id", "scenario", "policy", "product_id", "demand", "units_sold", "lost_sales",
@@ -195,12 +214,10 @@ def _signed_money(cents: int) -> str:
 def _promotion_effect(grouped: dict[str, list[ScenarioRun]]) -> list[str]:
     lines = ["PROMOTION EFFECT (promotion minus baseline, shop totals)"]
     for base, promoted in zip(grouped[BASELINE], grouped[PROMOTION]):
-        before, after = base.measures[SHOP_KEY], promoted.measures[SHOP_KEY]
-        revenue = after.revenue_cents - before.revenue_cents
-        result = after.operating_result_cents - before.operating_result_cents
-        lines.append(f"{promoted.policy.name}: revenue {_signed_money(revenue)} EUR, "
-                     f"operating result {_signed_money(result)} EUR, "
-                     f"lost sales {after.lost_sales - before.lost_sales:+d} units")
+        change = _difference(promoted, base)
+        lines.append(f"{promoted.policy.name}: revenue {_signed_money(change.revenue_cents)} EUR, "
+                     f"operating result {_signed_money(change.operating_result_cents)} EUR, "
+                     f"lost sales {change.lost_sales:+d} units")
     return lines
 
 
