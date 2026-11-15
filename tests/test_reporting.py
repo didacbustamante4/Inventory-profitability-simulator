@@ -6,6 +6,7 @@ import numpy as np
 
 from inventory_sim.config import load_config
 from inventory_sim.models import SHOP_KEY, ProductSalesRow
+from inventory_sim.money import format_cents
 from inventory_sim.reporting import (ASSUMPTIONS, LIMITATIONS, recommendation,
                                      write_daily_simulation, write_historical_summary,
                                      write_policy_comparison, write_report)
@@ -75,19 +76,31 @@ def with_shop_result(run, cents):
     return dataclasses.replace(run, measures={**run.measures, SHOP_KEY: shop})
 
 
-def test_recommendation_names_the_better_policy(repo, catalogue_and_means):
+def evidence(run):
+    shop = run.measures[SHOP_KEY]
+    costs = format_cents(shop.holding_cost_cents + shop.ordering_cost_cents)
+    return (f"{run.policy.name}: holding plus ordering cost {costs} EUR, "
+            f"lost sales {shop.lost_sales} units.")
+
+
+def test_recommendation_names_the_better_policy_with_its_evidence(repo, catalogue_and_means):
     _, runs = build_runs(repo, catalogue_and_means)
     first, second = with_shop_result(runs[0], 10000), with_shop_result(runs[1], 8750)
     assert recommendation([first, second]) == (
-        "baseline: fixed_quantity has the higher operating result, by 12.50 EUR.")
-    assert recommendation([second, first]) == recommendation([first, second])
+        "baseline: fixed_quantity has the higher operating result, by 12.50 EUR. "
+        f"{evidence(first)} {evidence(second)} "
+        "The result rests on one seeded demand path.")
+    assert recommendation([second, first]).startswith(
+        "baseline: fixed_quantity has the higher operating result, by 12.50 EUR. ")
 
 
 def test_recommendation_reports_a_tie(repo, catalogue_and_means):
     _, runs = build_runs(repo, catalogue_and_means)
     tied = [with_shop_result(run, 10000) for run in runs]
     assert recommendation(tied) == (
-        "baseline: both policies have the same operating result (100.00 EUR).")
+        "baseline: both policies have the same operating result (100.00 EUR). "
+        f"{evidence(tied[0])} {evidence(tied[1])} "
+        "The result rests on one seeded demand path.")
 
 
 def test_report_contains_every_section(repo, catalogue_and_means, tmp_path):

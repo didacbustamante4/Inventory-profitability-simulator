@@ -140,17 +140,23 @@ def write_policy_comparison(path: Path, runs: list[ScenarioRun]) -> None:
 
 
 def recommendation(runs: list[ScenarioRun]) -> str:
-    """One sentence naming the policy with the higher shop operating result, or a tie."""
+    """The policy with the higher shop operating result, or a tie, with its supporting costs."""
     scenario = runs[0].scenario
     best, other = sorted(runs, key=lambda run: run.measures[SHOP_KEY].operating_result_cents,
                          reverse=True)[:2]
     best_result = best.measures[SHOP_KEY].operating_result_cents
     gap = best_result - other.measures[SHOP_KEY].operating_result_cents
     if gap == 0:
-        return (f"{scenario}: both policies have the same operating result "
-                f"({format_cents(best_result)} EUR).")
-    return (f"{scenario}: {best.policy.name} has the higher operating result, "
-            f"by {format_cents(gap)} EUR.")
+        verdict = f"both policies have the same operating result ({format_cents(best_result)} EUR)."
+    else:
+        verdict = f"{best.policy.name} has the higher operating result, by {format_cents(gap)} EUR."
+    evidence = []
+    for run in runs:
+        shop = run.measures[SHOP_KEY]
+        costs = shop.holding_cost_cents + shop.ordering_cost_cents
+        evidence.append(f"{run.policy.name}: holding plus ordering cost {format_cents(costs)} EUR, "
+                        f"lost sales {shop.lost_sales} units.")
+    return f"{scenario}: {verdict} {" ".join(evidence)} The result rests on one seeded demand path."
 
 
 def _scenarios(runs: list[ScenarioRun]) -> dict[str, list[ScenarioRun]]:
