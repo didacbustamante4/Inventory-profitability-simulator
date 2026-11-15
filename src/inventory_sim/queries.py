@@ -65,10 +65,7 @@ def stored_products(conn: sqlite3.Connection) -> list[Product]:
 
 
 def history_matrix(conn: sqlite3.Connection) -> tuple[list[str], np.ndarray]:
-    """Ascending product ids and units sold as a (history_days, products) array by date.
-
-    The array is empty when the products have different numbers of stored rows.
-    """
+    """Ascending product ids and a (days, products) units array, empty if row counts differ."""
     product_ids = [row[0] for row in conn.execute(
         "SELECT product_id FROM products ORDER BY product_id")]
     columns = [[row[0] for row in conn.execute(
