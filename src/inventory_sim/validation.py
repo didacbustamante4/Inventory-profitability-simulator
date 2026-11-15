@@ -17,6 +17,8 @@ MIN_HISTORY_DAYS = 30
 
 @dataclass(frozen=True)
 class ValidationIssue:
+    """One problem found in an input file, with its row if known."""
+
     file: str
     row: int | None
     message: str
@@ -24,6 +26,8 @@ class ValidationIssue:
 
 @dataclass
 class ValidationResult:
+    """The parsed inputs and every issue found while validating them."""
+
     products: dict[str, Product] = field(default_factory=dict)
     sales: list[SaleRecord] = field(default_factory=list)
     issues: list[ValidationIssue] = field(default_factory=list)
@@ -33,9 +37,11 @@ class ValidationResult:
 
     @property
     def ok(self) -> bool:
+        """Whether no issue was found."""
         return not self.issues
 
     def add_issue(self, file: str | Path, row: int | None, message: str) -> None:
+        """Record an issue."""
         self.issues.append(ValidationIssue(str(file), row, message))
 
 
