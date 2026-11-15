@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 from datetime import date
+from typing import NamedTuple
 
 MAX_UNITS = 1_000_000
 SHOP_KEY = "SHOP"
@@ -24,3 +25,53 @@ class SaleRecord:
     sale_date: date
     product_id: str
     units_sold: int
+
+
+class DailyResultRow(NamedTuple):
+    """A row of daily_results for one day and product, without its run_id."""
+
+    day: int
+    product_id: str
+    opening_stock: int
+    arrivals: int
+    demand: int
+    units_sold: int
+    lost_sales: int
+    closing_stock: int
+    order_quantity: int
+    revenue_cents: int
+    cogs_cents: int
+    holding_cost_cents: float
+    ordering_cost_cents: int
+
+
+class ProductSalesRow(NamedTuple):
+    """Historical units sold and revenue of one product."""
+
+    product_id: str
+    units_sold: int
+    revenue_cents: int
+
+
+class CategoryRevenueRow(NamedTuple):
+    category: str
+    revenue_cents: int
+
+
+class BestSellerRow(NamedTuple):
+    product_id: str
+    name: str
+    units_sold: int
+
+
+class RunSummaryRow(NamedTuple):
+    """One saved simulation run with its headline totals."""
+
+    run_id: int
+    scenario: str
+    policy_name: str
+    seed: int
+    days: int
+    units_sold: int
+    lost_sales: int
+    revenue_cents: int

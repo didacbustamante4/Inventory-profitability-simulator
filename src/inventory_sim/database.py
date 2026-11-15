@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from importlib import resources
 from pathlib import Path
 
-from inventory_sim.models import Product, SaleRecord
+from inventory_sim.models import DailyResultRow, Product, SaleRecord
 
 
 @contextmanager
@@ -44,6 +44,6 @@ def save_run(conn: sqlite3.Connection, *, scenario: str, policy_name: str, polic
     raise NotImplementedError("save_run")
 
 
-def save_daily_results(conn: sqlite3.Connection, run_id: int, rows: Iterable[tuple]) -> None:
+def save_daily_results(conn: sqlite3.Connection, run_id: int, rows: Iterable[DailyResultRow]) -> None:
     """Insert the daily_results rows of one run."""
     raise NotImplementedError("save_daily_results")
