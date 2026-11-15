@@ -13,13 +13,6 @@ from inventory_sim.scenarios import BASELINE, PROMOTION, ScenarioRun
 from inventory_sim.validation import ValidationResult
 
 VALIDATION_REPORT = "validation_report.txt"
-OUTPUT_FILES = (
-    "historical_summary.csv",
-    "daily_simulation.csv",
-    "policy_comparison.csv",
-    VALIDATION_REPORT,
-    "report.txt",
-)
 
 ASSUMPTIONS = (
     "Historical sales equal historical demand; the shop had no shortages in that period.",
