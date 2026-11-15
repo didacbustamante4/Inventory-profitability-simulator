@@ -26,7 +26,7 @@ DEFAULT_START_DATE = "0001-01-01"
 DEFAULT_END_DATE = "9999-12-31"
 EXIT_VALIDATION_FAILED = 1
 EXIT_CONFIG_ERROR = 2
-EXIT_NOT_IMPLEMENTED = 3
+EXIT_DATABASE_ERROR = 3
 EXIT_FILE_ERROR = 4
 
 
@@ -128,6 +128,9 @@ def run_simulate(config: Config, args: argparse.Namespace, inputs: ValidationRes
     products = sorted(inputs.products.values(), key=lambda product: product.product_id)
     with connect(config.files.database) as conn:
         product_ids, history = history_matrix(conn)
+        if product_ids != [product.product_id for product in products] or len(history) == 0:
+            raise sqlite3.DataError("the database does not hold the products and sales of the "
+                                    "input files")
         runs = run_scenarios(config, products, estimate_daily_means(history))
         runs = save_runs(conn, config, runs)
         categories = revenue_by_category(conn)
@@ -173,9 +176,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except ConfigError as exc:
         print(f"configuration error: {exc}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
-    except NotImplementedError as exc:
-        print(f"not implemented yet: {exc}", file=sys.stderr)
-        return EXIT_NOT_IMPLEMENTED
+    except sqlite3.Error as exc:
+        print(f"database error: {exc}; run init-db and import first", file=sys.stderr)
+        return EXIT_DATABASE_ERROR
     except OSError as exc:
         print(f"file error: {exc}", file=sys.stderr)
         return EXIT_FILE_ERROR
