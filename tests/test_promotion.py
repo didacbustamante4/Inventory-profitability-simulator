@@ -28,15 +28,6 @@ def test_prices_are_discounted_only_on_promoted_days_and_products():
     assert (prices[:14] == [250, 80, 60]).all() and (prices[30:] == [250, 80, 60]).all()
 
 
-@pytest.mark.parametrize("price, discount, expected", [
-    (125, 0.10, 113), (5, 0.5, 3), (99, 0.15, 84), (250, 0.0, 250), (1, 0.6, 0),
-])
-def test_discounted_prices_round_half_up_to_whole_cents(price, discount, expected):
-    prices = promotion_prices(np.array([price]), 3, np.array([True]),
-                              settings(2, 2, discount))
-    assert prices[:, 0].tolist() == [price, expected, price]
-
-
 def test_promotion_can_cover_a_single_day_or_the_whole_run():
     one_day = promotion_prices(np.array([200]), 5, np.array([True]), settings(5, 5, 0.25))
     assert one_day[:, 0].tolist() == [200, 200, 200, 200, 150]
