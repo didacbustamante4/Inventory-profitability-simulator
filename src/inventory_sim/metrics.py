@@ -36,15 +36,11 @@ class _DailyMoney:
 def _daily_money(result: SimulationResult, products: list[Product],
                  holding_per_unit_per_day_cents: int, fixed_per_order_cents: int,
                  daily_selling_price_cents: np.ndarray | None) -> _DailyMoney:
-    if len(products) != result.demand.shape[1]:
-        raise ValueError("products must match the columns of the result")
     cost = np.array([product.purchase_cost_cents for product in products], dtype=np.int64)
     if daily_selling_price_cents is None:
         price = np.array([product.selling_price_cents for product in products], dtype=np.int64)
     else:
-        price = np.asarray(daily_selling_price_cents, dtype=np.int64)
-        if price.shape != result.demand.shape:
-            raise ValueError("daily_selling_price_cents must be shaped (days, products)")
+        price = daily_selling_price_cents
     return _DailyMoney(
         revenue=result.units_sold * price,
         cogs=result.units_sold * cost,
@@ -124,14 +120,7 @@ def _shop_measures(measures: list[Measures]) -> Measures:
 def compute_measures(result: SimulationResult, products: list[Product],
                      holding_per_unit_per_day_cents: int, fixed_per_order_cents: int,
                      daily_selling_price_cents: np.ndarray | None = None) -> dict[str, Measures]:
-    """Measures keyed by product_id, plus SHOP_KEY for the whole shop.
-
-    products are in the column order of the result arrays. Prices come from each product's
-    selling_price_cents, unless daily_selling_price_cents shaped (days, products) is given for
-    runs where prices change by day, as in the promotion extension.
-    Orders placed on the final day are charged in ordering_cost_cents and counted in
-    outstanding_order_units, not in final_stock.
-    """
+    """Measures keyed by product_id, plus SHOP_KEY for the whole shop."""
     money = _daily_money(result, products, holding_per_unit_per_day_cents,
                          fixed_per_order_cents, daily_selling_price_cents)
     measures = {product.product_id: _product_measures(result, money, product, column)

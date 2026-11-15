@@ -2,7 +2,8 @@ import sqlite3
 
 import numpy as np
 
-from inventory_sim.models import BestSellerRow, CategoryRevenueRow, ProductSalesRow, RunSummaryRow
+from inventory_sim.models import (BestSellerRow, CategoryRevenueRow, Product, ProductSalesRow,
+                                  RunSummaryRow, SaleRecord)
 
 
 def units_and_revenue_by_product(conn: sqlite3.Connection) -> list[ProductSalesRow]:
@@ -56,13 +57,32 @@ def best_sellers(conn: sqlite3.Connection, start: str, end: str,
     return [BestSellerRow(*row) for row in rows]
 
 
+def stored_products(conn: sqlite3.Connection) -> list[Product]:
+    """The stored products in product id order."""
+    rows = conn.execute("SELECT product_id, name, category, purchase_cost_cents, "
+                        "selling_price_cents, initial_stock FROM products ORDER BY product_id")
+    return [Product(*row) for row in rows]
+
+
 def history_matrix(conn: sqlite3.Connection) -> tuple[list[str], np.ndarray]:
-    """Ascending product ids and units sold as a (history_days, products) array by date."""
+    """Ascending product ids and a (days, products) units array, empty if row counts differ."""
     product_ids = [row[0] for row in conn.execute(
         "SELECT product_id FROM products ORDER BY product_id")]
-    units = [row[0] for row in conn.execute(
-        "SELECT units_sold FROM historical_sales ORDER BY sale_date, product_id")]
-    return product_ids, np.array(units, dtype=np.int64).reshape(-1, max(len(product_ids), 1))
+    columns = [[row[0] for row in conn.execute(
+        "SELECT units_sold FROM historical_sales WHERE product_id = ? ORDER BY sale_date",
+        (product_id,))] for product_id in product_ids]
+    if len({len(column) for column in columns}) != 1:
+        return product_ids, np.zeros((0, len(product_ids)), dtype=np.int64)
+    return product_ids, np.array(columns, dtype=np.int64).T
+
+
+def sales_matrix(product_ids: list[str], sales: list[SaleRecord]) -> np.ndarray:
+    """Units sold as a (history_days, products) array by date, like history_matrix."""
+    dates = sorted({sale.sale_date for sale in sales})
+    matrix = np.zeros((len(dates), len(product_ids)), dtype=np.int64)
+    for sale in sales:
+        matrix[dates.index(sale.sale_date), product_ids.index(sale.product_id)] = sale.units_sold
+    return matrix
 
 
 def simulation_run_summary(conn: sqlite3.Connection) -> list[RunSummaryRow]:
@@ -72,7 +92,9 @@ def simulation_run_summary(conn: sqlite3.Connection) -> list[RunSummaryRow]:
         SELECT r.run_id, r.scenario, r.policy_name, r.seed, r.days,
                COALESCE(SUM(d.units_sold), 0),
                COALESCE(SUM(d.lost_sales), 0),
-               COALESCE(SUM(d.revenue_cents), 0)
+               COALESCE(SUM(d.revenue_cents), 0),
+               COALESCE(SUM(d.revenue_cents - d.cogs_cents - d.holding_cost_cents
+                            - d.ordering_cost_cents), 0)
         FROM simulation_runs AS r
         LEFT JOIN daily_results AS d ON d.run_id = r.run_id
         GROUP BY r.run_id

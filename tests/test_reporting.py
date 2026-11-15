@@ -5,7 +5,8 @@ import re
 import numpy as np
 
 from inventory_sim.config import load_config
-from inventory_sim.models import SHOP_KEY, ProductSalesRow
+from inventory_sim.models import SHOP_KEY, BestSellerRow, CategoryRevenueRow, ProductSalesRow
+from inventory_sim.money import format_cents
 from inventory_sim.reporting import (ASSUMPTIONS, LIMITATIONS, recommendation,
                                      write_daily_simulation, write_historical_summary,
                                      write_policy_comparison, write_report)
@@ -25,6 +26,12 @@ def build_runs(repo, catalogue_and_means, name="core", zero_demand=False):
         means = np.zeros_like(means)
     config = load_config(repo / "config" / f"{name}.toml")
     return config, run_scenarios(config, products, means)
+
+
+def write_test_report(path, config, runs, numpy_version="9.9.9"):
+    write_report(path, config, runs, numpy_version=numpy_version,
+                 category_revenue=[CategoryRevenueRow("Stationery", 123456)],
+                 best_sellers=[BestSellerRow("P001", "Notebook", 733)])
 
 
 def read_lines(path):
@@ -53,10 +60,27 @@ def test_policy_comparison_has_product_rows_and_a_shop_row(repo, catalogue_and_m
     assert rows[17]["product_id"] == SHOP_KEY
 
 
+def test_promotion_comparison_rows_hold_promotion_minus_baseline(repo, catalogue_and_means,
+                                                                  tmp_path):
+    _, runs = build_runs(repo, catalogue_and_means, "promotion")
+    write_policy_comparison(tmp_path / "comparison.csv", runs)
+    rows = list(csv.DictReader(read_lines(tmp_path / "comparison.csv")))
+    assert len(rows) == 4 * 9 + 2
+    for row, base, promoted in zip(rows[-2:], runs[:2], runs[2:]):
+        before, after = base.measures[SHOP_KEY], promoted.measures[SHOP_KEY]
+        assert row["scenario"] == "promotion_minus_baseline"
+        assert (row["run_id"], row["product_id"], row["fulfilment_rate"]) == ("", SHOP_KEY, "")
+        assert row["policy"] == promoted.policy.name
+        assert row["lost_sales"] == str(after.lost_sales - before.lost_sales)
+        assert row["revenue"] == format_cents(after.revenue_cents - before.revenue_cents)
+        assert row["operating_result"] == format_cents(
+            after.operating_result_cents - before.operating_result_cents)
+
+
 def test_zero_demand_is_written_as_an_empty_fulfilment_cell(repo, catalogue_and_means, tmp_path):
     config, runs = build_runs(repo, catalogue_and_means, zero_demand=True)
     write_policy_comparison(tmp_path / "comparison.csv", runs)
-    write_report(tmp_path / "report.txt", config, runs, numpy_version="x")
+    write_test_report(tmp_path / "report.txt", config, runs, "x")
     rows = list(csv.DictReader(read_lines(tmp_path / "comparison.csv")))
     assert {row["fulfilment_rate"] for row in rows} == {""}
     assert "n/a" in (tmp_path / "report.txt").read_text(encoding="utf-8")
@@ -75,37 +99,63 @@ def with_shop_result(run, cents):
     return dataclasses.replace(run, measures={**run.measures, SHOP_KEY: shop})
 
 
-def test_recommendation_names_the_better_policy(repo, catalogue_and_means):
+def evidence(run):
+    shop = run.measures[SHOP_KEY]
+    costs = format_cents(shop.holding_cost_cents + shop.ordering_cost_cents)
+    return (f"{run.policy.name}: holding plus ordering cost {costs} EUR, "
+            f"lost sales {shop.lost_sales} units.")
+
+
+def test_recommendation_names_the_better_policy_with_its_evidence(repo, catalogue_and_means):
     _, runs = build_runs(repo, catalogue_and_means)
     first, second = with_shop_result(runs[0], 10000), with_shop_result(runs[1], 8750)
     assert recommendation([first, second]) == (
-        "baseline: fixed_quantity has the higher operating result, by 12.50 EUR.")
-    assert recommendation([second, first]) == recommendation([first, second])
+        "baseline: fixed_quantity has the higher operating result, by 12.50 EUR. "
+        f"{evidence(first)} {evidence(second)} "
+        "The result rests on one seeded demand path.")
+    assert recommendation([second, first]).startswith(
+        "baseline: fixed_quantity has the higher operating result, by 12.50 EUR. ")
 
 
 def test_recommendation_reports_a_tie(repo, catalogue_and_means):
     _, runs = build_runs(repo, catalogue_and_means)
     tied = [with_shop_result(run, 10000) for run in runs]
     assert recommendation(tied) == (
-        "baseline: both policies have the same operating result (100.00 EUR).")
+        "baseline: both policies have the same operating result (100.00 EUR). "
+        f"{evidence(tied[0])} {evidence(tied[1])} "
+        "The result rests on one seeded demand path.")
 
 
 def test_report_contains_every_section(repo, catalogue_and_means, tmp_path):
     config, runs = build_runs(repo, catalogue_and_means, "promotion")
-    write_report(tmp_path / "report.txt", config, runs, numpy_version="9.9.9")
+    write_test_report(tmp_path / "report.txt", config, runs)
     text = (tmp_path / "report.txt").read_text(encoding="utf-8")
     for expected in ("INVENTORY AND PROFITABILITY REPORT", "baseline", "promotion",
                      "RECOMMENDATION", "PROMOTION EFFECT", "revenue", "NumPy 9.9.9",
+                     "Revenue, Stationery: 1234.56 EUR", "Best seller 1: P001 Notebook, 733 units",
                      f"Seed: {config.simulation.seed}", *ASSUMPTIONS, *LIMITATIONS):
+        assert expected in text
+
+
+def test_report_header_shows_the_effective_configuration(repo, catalogue_and_means, tmp_path):
+    config, runs = build_runs(repo, catalogue_and_means, "promotion")
+    write_test_report(tmp_path / "report.txt", config, runs)
+    text = (tmp_path / "report.txt").read_text(encoding="utf-8")
+    for expected in ("Holding cost per unit per day: 0.02 EUR", "Fixed cost per order: 1.00 EUR",
+                     "Fixed quantity policy: threshold=20, quantity=40",
+                     "Order up to policy: threshold=20, target=60",
+                     "Promotion: products P001, P002, days 15 to 30, discount 0.1, "
+                     "demand multiplier 1.5"):
         assert expected in text
 
 
 def test_report_without_promotion_has_no_promotion_section(repo, catalogue_and_means, tmp_path):
     config, runs = build_runs(repo, catalogue_and_means)
-    write_report(tmp_path / "report.txt", config, runs, numpy_version="9.9.9")
+    write_test_report(tmp_path / "report.txt", config, runs)
     text = (tmp_path / "report.txt").read_text(encoding="utf-8")
     assert "PROMOTION EFFECT" not in text
     assert "Extension: none" in text
+    assert "Promotion:" not in text
 
 
 def test_writing_twice_replaces_the_file(repo, catalogue_and_means, tmp_path):

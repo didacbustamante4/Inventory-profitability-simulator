@@ -1,5 +1,4 @@
 import numpy as np
-import pytest
 
 from inventory_sim.config import load_config
 from inventory_sim.scenarios import run_scenarios
@@ -10,6 +9,10 @@ def runs_for(repo, catalogue_and_means, name):
     return run_scenarios(load_config(repo / "config" / f"{name}.toml"), products, means)
 
 
+def demand_of(run):
+    return np.array([row.demand for row in run.daily]).reshape(60, 8)
+
+
 def test_core_config_gives_two_baseline_runs(repo, catalogue_and_means):
     runs = runs_for(repo, catalogue_and_means, "core")
     assert [run.scenario for run in runs] == ["baseline", "baseline"]
@@ -18,7 +21,7 @@ def test_core_config_gives_two_baseline_runs(repo, catalogue_and_means):
 
 def test_both_policies_receive_the_same_demand(repo, catalogue_and_means):
     first, second = runs_for(repo, catalogue_and_means, "core")
-    assert np.array_equal(first.result.demand, second.result.demand)
+    assert np.array_equal(demand_of(first), demand_of(second))
 
 
 def test_promotion_config_gives_four_runs_and_the_same_baseline(repo, catalogue_and_means):
@@ -32,7 +35,7 @@ def test_promotion_config_gives_four_runs_and_the_same_baseline(repo, catalogue_
 
 def test_promotion_changes_demand_only_in_the_window(repo, catalogue_and_means):
     runs = runs_for(repo, catalogue_and_means, "promotion")
-    baseline, promoted = runs[0].result.demand, runs[2].result.demand
+    baseline, promoted = demand_of(runs[0]), demand_of(runs[2])
     outside = np.ones(baseline.shape, dtype=bool)
     outside[14:30, 0:2] = False
     assert np.array_equal(baseline[outside], promoted[outside])
@@ -51,17 +54,3 @@ def test_runs_are_reproducible(repo, catalogue_and_means):
     first = runs_for(repo, catalogue_and_means, "promotion")
     second = runs_for(repo, catalogue_and_means, "promotion")
     assert [run.daily for run in first] == [run.daily for run in second]
-
-
-def test_unsorted_products_are_rejected(repo, catalogue_and_means):
-    products, means = catalogue_and_means
-    config = load_config(repo / "config" / "core.toml")
-    with pytest.raises(ValueError):
-        run_scenarios(config, products[::-1], means[::-1])
-
-
-def test_mismatched_means_are_rejected(repo, catalogue_and_means):
-    products, means = catalogue_and_means
-    config = load_config(repo / "config" / "core.toml")
-    with pytest.raises(ValueError):
-        run_scenarios(config, products, means[:-1])

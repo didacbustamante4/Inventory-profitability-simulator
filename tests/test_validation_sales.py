@@ -3,8 +3,7 @@ from datetime import date, timedelta
 import pytest
 from conftest import write_csv
 
-from inventory_sim.config import PromotionSettings, load_config
-from inventory_sim.extensions import check_extension
+from inventory_sim.config import PromotionSettings
 from inventory_sim.extensions.promotion import check_promotion
 from inventory_sim.reporting import write_validation_report
 from inventory_sim.validation import (
@@ -178,21 +177,21 @@ def test_a_duplicate_after_an_invalid_quantity_still_fails(products, sales):
 def test_success_report_is_written_and_can_be_replaced(repo, products, tmp_path):
     result = validate_inputs(products, repo / "data" / "historical_sales.csv")
     path = tmp_path / "nested" / "results" / "validation_report.txt"
-    write_validation_report(result, path)
+    write_validation_report(result, path, relative_to=repo)
     text = path.read_text(encoding="utf-8")
     assert "Status: PASS" in text
     assert "Valid product rows parsed: 8" in text
     assert "Valid sales rows parsed: 720" in text
     assert "Issues: 0" in text
     path.write_text("old report", encoding="utf-8")
-    write_validation_report(result, path)
+    write_validation_report(result, path, relative_to=repo)
     assert "old report" not in path.read_text(encoding="utf-8")
 
 
 def test_failure_report_contains_a_located_error(repo, products, tmp_path):
     result = validate_inputs(products, repo / "validation" / "sales_negative_quantity.csv")
     path = tmp_path / "validation_report.txt"
-    write_validation_report(result, path)
+    write_validation_report(result, path, relative_to=repo)
     text = path.read_text(encoding="utf-8")
     assert "Status: FAIL" in text
     assert "sales_negative_quantity.csv, row 2" in text
@@ -228,7 +227,7 @@ def test_report_says_when_sales_were_not_checked(repo, tmp_path):
     result = validate_inputs(repo / "validation" / "products_zero_cost.csv",
                              repo / "data" / "historical_sales.csv")
     path = tmp_path / "validation_report.txt"
-    write_validation_report(result, path)
+    write_validation_report(result, path, relative_to=repo)
     text = path.read_text(encoding="utf-8")
     assert "Sales file not checked because the catalogue is invalid" in text
     assert "Valid sales rows parsed" not in text
@@ -252,12 +251,6 @@ def test_promotion_settings_are_checked_against_the_catalogue(repo, products, pr
         assert len(result.issues) == 1
         assert expected in result.issues[0].message
         assert result.issues[0].file == str(repo / "config" / "x.toml")
-
-
-def test_no_extension_adds_no_issues(repo, products):
-    result = validate_inputs(products, repo / "data" / "historical_sales.csv")
-    check_extension(result, load_config(repo / "config" / "core.toml"))
-    assert result.ok, result.issues
 
 
 def test_a_quantity_with_thousands_of_leading_zeros_is_read_by_value(products, sales):

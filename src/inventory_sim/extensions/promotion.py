@@ -7,13 +7,6 @@ from inventory_sim.money import discounted_cents, format_cents
 from inventory_sim.validation import ValidationResult
 
 
-def _promoted_rows(settings: PromotionSettings, days: int) -> slice:
-    # The config guarantees 1 <= start_day <= end_day, but not that the window fits the array.
-    if settings.end_day > days:
-        raise ValueError(f"promotion ends on day {settings.end_day} but the run has {days} days")
-    return slice(settings.start_day - 1, settings.end_day)
-
-
 def promotion_demand(baseline: np.ndarray, means: np.ndarray, product_mask: np.ndarray,
                      settings: PromotionSettings, rng: np.random.Generator) -> np.ndarray:
     """Baseline demand with the promoted days and products scaled to the multiplier times the mean.
@@ -22,7 +15,7 @@ def promotion_demand(baseline: np.ndarray, means: np.ndarray, product_mask: np.n
     one keeps each baseline unit with probability multiplier. All other cells are unchanged.
     """
     multiplier = settings.demand_multiplier
-    rows = _promoted_rows(settings, baseline.shape[0])
+    rows = slice(settings.start_day - 1, settings.end_day)
     demand = baseline.copy()
     promoted = demand[rows, product_mask]
     if multiplier >= 1:
@@ -37,7 +30,7 @@ def promotion_demand(baseline: np.ndarray, means: np.ndarray, product_mask: np.n
 def promotion_prices(selling_price_cents: np.ndarray, days: int, product_mask: np.ndarray,
                      settings: PromotionSettings) -> np.ndarray:
     """Prices shaped (days, products), discounted to whole cents on promoted days and products."""
-    rows = _promoted_rows(settings, days)
+    rows = slice(settings.start_day - 1, settings.end_day)
     base = np.asarray(selling_price_cents, dtype=np.int64)
     prices = np.tile(base, (days, 1))
     prices[rows, product_mask] = [discounted_cents(int(price), settings.discount_fraction)

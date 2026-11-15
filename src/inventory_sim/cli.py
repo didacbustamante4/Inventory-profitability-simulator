@@ -11,10 +11,11 @@ from inventory_sim.config import Config, ConfigError, load_config
 from inventory_sim.database import (connect, import_products, import_sales, init_schema,
                                     save_daily_results, save_run)
 from inventory_sim.demand import estimate_daily_means
-from inventory_sim.extensions import check_extension
+from inventory_sim.extensions.promotion import check_promotion
 from inventory_sim.money import format_cents
 from inventory_sim.queries import (best_sellers, history_matrix, revenue_by_category,
-                                   simulation_run_summary, units_and_revenue_by_product)
+                                   sales_matrix, simulation_run_summary, stored_products,
+                                   units_and_revenue_by_product)
 from inventory_sim.reporting import (VALIDATION_REPORT, write_daily_simulation,
                                      write_historical_summary, write_policy_comparison,
                                      write_report, write_validation_report)
@@ -22,12 +23,14 @@ from inventory_sim.scenarios import ScenarioRun, run_scenarios
 from inventory_sim.validation import ValidationResult, parse_iso_date, validate_inputs
 
 VALIDATED_COMMANDS = ("validate", "import", "simulate", "run-all")
-DEFAULT_START_DATE = "0001-01-01"
-DEFAULT_END_DATE = "9999-12-31"
 EXIT_VALIDATION_FAILED = 1
 EXIT_CONFIG_ERROR = 2
 EXIT_DATABASE_ERROR = 3
 EXIT_FILE_ERROR = 4
+
+
+class DatabaseMismatchError(Exception):
+    """The database does not hold exactly the validated inputs."""
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -35,11 +38,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="inventory_sim",
                                      description="Inventory and profitability simulator")
     parser.add_argument("--config", required=True, help="path to a TOML configuration file")
-    parser.add_argument("--start-date", default=DEFAULT_START_DATE,
+    parser.add_argument("--start-date", default="0001-01-01",
                         help="first date for best sellers, YYYY-MM-DD")
-    parser.add_argument("--end-date", default=DEFAULT_END_DATE,
+    parser.add_argument("--end-date", default="9999-12-31",
                         help="last date for best sellers, YYYY-MM-DD")
-    parser.add_argument("command", choices=list(COMMANDS))
+    parser.add_argument("command", choices=["validate", *COMMANDS])
     return parser
 
 
@@ -60,8 +63,8 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
 def check_inputs(config: Config) -> ValidationResult:
     """Validate the input CSVs and write validation_report.txt."""
     result = validate_inputs(config.files.products, config.files.historical_sales)
-    if result.sales_checked:
-        check_extension(result, config)
+    if result.sales_checked and config.promotion is not None:
+        check_promotion(result, config.source_path, config.promotion)
     report = config.files.output_directory / VALIDATION_REPORT
     write_validation_report(result, report, relative_to=config.source_path.parent)
     if result.ok:
@@ -70,10 +73,6 @@ def check_inputs(config: Config) -> ValidationResult:
         print(f"validation failed with {len(result.issues)} issue(s), see {report}",
               file=sys.stderr)
     return result
-
-
-def run_validate(config: Config, args: argparse.Namespace, inputs: ValidationResult | None) -> None:
-    """The validate command; the checks have already run."""
 
 
 def run_init_db(config: Config, args: argparse.Namespace, inputs: ValidationResult | None) -> None:
@@ -107,7 +106,8 @@ def run_summary(config: Config, args: argparse.Namespace, inputs: ValidationResu
     for row in runs:
         print(f"run {row.run_id}: {row.scenario} {row.policy_name} seed {row.seed} "
               f"days {row.days} sold {row.units_sold} lost {row.lost_sales} "
-              f"revenue {format_cents(row.revenue_cents)}")
+              f"revenue {format_cents(row.revenue_cents)} "
+              f"operating result {format_cents(row.operating_result_cents)}")
 
 
 def save_runs(conn: sqlite3.Connection, config: Config, runs: list[ScenarioRun]) -> list[ScenarioRun]:
@@ -127,10 +127,12 @@ def run_simulate(config: Config, args: argparse.Namespace, inputs: ValidationRes
     """Simulate every scenario, store the runs and write the output files."""
     products = sorted(inputs.products.values(), key=lambda product: product.product_id)
     with connect(config.files.database) as conn:
-        product_ids, history = history_matrix(conn)
-        if product_ids != [product.product_id for product in products] or len(history) == 0:
-            raise sqlite3.DataError("the database does not hold the products and sales of the "
-                                    "input files")
+        _, history = history_matrix(conn)
+        expected = sales_matrix([product.product_id for product in products], inputs.sales)
+        if stored_products(conn) != products or not np.array_equal(history, expected):
+            raise DatabaseMismatchError(
+                "the database does not match the input files; run import, or delete the "
+                "database file if the catalogue changed")
         runs = run_scenarios(config, products, estimate_daily_means(history))
         runs = save_runs(conn, config, runs)
         categories = revenue_by_category(conn)
@@ -144,15 +146,13 @@ def run_simulate(config: Config, args: argparse.Namespace, inputs: ValidationRes
 
 
 def run_all(config: Config, args: argparse.Namespace, inputs: ValidationResult | None) -> None:
-    """Initialise the database, import, summarise and simulate."""
-    run_init_db(config, args, inputs)
+    """Import, summarise and simulate."""
     run_import(config, args, inputs)
     run_summary(config, args, inputs)
     run_simulate(config, args, inputs)
 
 
 COMMANDS = {
-    "validate": run_validate,
     "init-db": run_init_db,
     "import": run_import,
     "summary": run_summary,
@@ -171,11 +171,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             inputs = check_inputs(config)
             if not inputs.ok:
                 return EXIT_VALIDATION_FAILED
-        COMMANDS[args.command](config, args, inputs)
+        if args.command != "validate":
+            COMMANDS[args.command](config, args, inputs)
         return 0
     except ConfigError as exc:
         print(f"configuration error: {exc}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
+    except DatabaseMismatchError as exc:
+        print(f"database error: {exc}", file=sys.stderr)
+        return EXIT_DATABASE_ERROR
     except sqlite3.Error as exc:
         print(f"database error: {exc}; run init-db and import first", file=sys.stderr)
         return EXIT_DATABASE_ERROR

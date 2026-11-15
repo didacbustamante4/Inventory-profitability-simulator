@@ -9,16 +9,13 @@ from inventory_sim.models import DailyResultRow, Product, SaleRecord
 
 @contextmanager
 def connect(db_path: Path) -> Iterator[sqlite3.Connection]:
-    """Open a connection that commits on success, rolls back on error and always closes."""
+    """Open a connection that commits on success and drops uncommitted work on error."""
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path)
     conn.execute("PRAGMA foreign_keys = ON")
     try:
         yield conn
         conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
     finally:
         conn.close()
 
@@ -50,7 +47,7 @@ def import_products(conn: sqlite3.Connection, products: Iterable[Product]) -> in
 
 
 def import_sales(conn: sqlite3.Connection, sales: Iterable[SaleRecord]) -> int:
-    """Insert sales, updating rows with the same date and product, and return the rows stored."""
+    """Make the stored sales equal the given sales and return how many there are."""
     rows = [(s.sale_date.isoformat(), s.product_id, s.units_sold) for s in sales]
     conn.executemany(
         """
@@ -60,6 +57,10 @@ def import_sales(conn: sqlite3.Connection, sales: Iterable[SaleRecord]) -> int:
         """,
         rows,
     )
+    kept = {(sale_date, product_id) for sale_date, product_id, _ in rows}
+    stored = conn.execute("SELECT sale_date, product_id FROM historical_sales").fetchall()
+    conn.executemany("DELETE FROM historical_sales WHERE sale_date = ? AND product_id = ?",
+                     [key for key in stored if key not in kept])
     return len(rows)
 
 

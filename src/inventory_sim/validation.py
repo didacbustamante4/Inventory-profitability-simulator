@@ -17,6 +17,8 @@ MIN_HISTORY_DAYS = 30
 
 @dataclass(frozen=True)
 class ValidationIssue:
+    """One problem found in an input file, with its row if known."""
+
     file: str
     row: int | None
     message: str
@@ -24,6 +26,8 @@ class ValidationIssue:
 
 @dataclass
 class ValidationResult:
+    """The parsed inputs and every issue found while validating them."""
+
     products: dict[str, Product] = field(default_factory=dict)
     sales: list[SaleRecord] = field(default_factory=list)
     issues: list[ValidationIssue] = field(default_factory=list)
@@ -33,9 +37,11 @@ class ValidationResult:
 
     @property
     def ok(self) -> bool:
+        """Whether no issue was found."""
         return not self.issues
 
     def add_issue(self, file: str | Path, row: int | None, message: str) -> None:
+        """Record an issue."""
         self.issues.append(ValidationIssue(str(file), row, message))
 
 
@@ -78,7 +84,6 @@ def _positive_money_cents(text: str, column: str) -> int:
 
 def _read_rows(path: Path, required: tuple[str, ...], result: ValidationResult,
                noun: str, empty_message: str) -> Iterator[tuple[int, dict[str, str]]]:
-    """Yield (line, stripped required values) for each well-formed row, recording issues."""
     reader = None
     issue = partial(result.add_issue, path)
     try:
@@ -161,11 +166,7 @@ def read_products(path: Path, result: ValidationResult) -> None:
 
 
 def read_sales(path: Path, result: ValidationResult) -> set[tuple[date, str]]:
-    """Parse historical_sales.csv into result.sales, recording any issues.
-
-    Returns every (date, product_id) pair seen, including rows rejected for other reasons,
-    which check_completeness needs.
-    """
+    """Parse historical_sales.csv into result.sales and return every (date, product_id) seen."""
     seen_pairs: set[tuple[date, str]] = set()
     issue = partial(result.add_issue, path)
     rows = _read_rows(path, SALES_COLUMNS, result, "sales history",
@@ -202,13 +203,9 @@ def read_sales(path: Path, result: ValidationResult) -> set[tuple[date, str]]:
     return seen_pairs
 
 
-def check_completeness(result: ValidationResult, seen_pairs: set[tuple[date, str]],
-                       sales_path: Path) -> None:
+def check_completeness(result: ValidationResult, seen_pairs: set[tuple[date, str]]) -> None:
     """Record an issue for every product without the full consecutive date window."""
-    if not result.products:
-        return
-
-    source = str(sales_path)
+    source = str(result.sales_path)
     dates_by_product: dict[str, set[date]] = {pid: set() for pid in result.products}
     for sale_date, product_id in seen_pairs:
         if product_id in dates_by_product:
@@ -234,7 +231,6 @@ def check_completeness(result: ValidationResult, seen_pairs: set[tuple[date, str
         if len(present) == days:
             continue
 
-        # Keep the report readable even when a whole product history is missing.
         window = (start + timedelta(days=offset) for offset in range(days))
         missing = [day.isoformat() for day in window if day not in present]
         examples = missing[:5]
@@ -248,18 +244,12 @@ def check_completeness(result: ValidationResult, seen_pairs: set[tuple[date, str
 
 
 def validate_inputs(products_path: Path, sales_path: Path) -> ValidationResult:
-    """Validate inputs; callers may import or simulate only when result.ok is true.
-
-    An invalid catalogue stops the checks before sales are read, because product
-    references cannot be checked reliably against an invalid catalogue.
-    """
-    result = ValidationResult(
-        products_path=Path(products_path), sales_path=Path(sales_path)
-    )
+    """Validate both input files; an invalid catalogue stops the checks before sales are read."""
+    result = ValidationResult(products_path=products_path, sales_path=sales_path)
     read_products(products_path, result)
     if not result.ok:
         return result
     result.sales_checked = True
     seen_pairs = read_sales(sales_path, result)
-    check_completeness(result, seen_pairs, sales_path)
+    check_completeness(result, seen_pairs)
     return result

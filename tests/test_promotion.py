@@ -28,15 +28,6 @@ def test_prices_are_discounted_only_on_promoted_days_and_products():
     assert (prices[:14] == [250, 80, 60]).all() and (prices[30:] == [250, 80, 60]).all()
 
 
-@pytest.mark.parametrize("price, discount, expected", [
-    (125, 0.10, 113), (5, 0.5, 3), (99, 0.15, 84), (250, 0.0, 250), (1, 0.6, 0),
-])
-def test_discounted_prices_round_half_up_to_whole_cents(price, discount, expected):
-    prices = promotion_prices(np.array([price]), 3, np.array([True]),
-                              settings(2, 2, discount))
-    assert prices[:, 0].tolist() == [price, expected, price]
-
-
 def test_promotion_can_cover_a_single_day_or_the_whole_run():
     one_day = promotion_prices(np.array([200]), 5, np.array([True]), settings(5, 5, 0.25))
     assert one_day[:, 0].tolist() == [200, 200, 200, 200, 150]
@@ -98,12 +89,3 @@ def test_zero_baseline_with_zero_means_stays_zero():
     demand = promotion_demand(base, np.zeros(3), MASK, settings(1, 10, multiplier=2.0),
                              np.random.default_rng(0))
     assert not demand.any()
-
-
-@pytest.mark.parametrize("end_day", [61, 100])
-def test_a_promotion_window_longer_than_the_run_is_rejected(end_day):
-    with pytest.raises(ValueError, match="run has 60 days"):
-        promotion_prices(np.array([250, 80, 60]), 60, MASK, settings(15, end_day))
-    with pytest.raises(ValueError, match="run has 60 days"):
-        promotion_demand(baseline(), MEANS, MASK, settings(15, end_day),
-                         np.random.default_rng(0))

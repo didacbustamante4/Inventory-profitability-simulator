@@ -90,6 +90,8 @@ src/inventory_sim/
   cli.py         command-line entry point
 tests/         pytest tests
 working/, results/   created by the program (gitignored)
+sample_outputs/      the submitted outputs of core.toml and promotion.toml, copied from results/
+docs/design-note.md  architecture, inheritance, database structure, assumptions and limitations
 ```
 
 
@@ -207,15 +209,15 @@ Definitions, all money in integer cents:
 
 ## Output Files
 
-Importing the same files again does not duplicate anything: a product or a product-date record that already exists is updated with the values from the file, so the file wins over the stored record. Output files are replaced on every run. Each `simulate` adds new runs to the database, so the database keeps the runs of earlier executions. Every run has a `run_id`, empty in the CSV files only if the run was not stored. Money is written with two decimals and days start at 1.
+Importing the same files again does not duplicate anything: a product or a product-date record that already exists is updated with the values from the file, so the file wins over the stored record. An import also deletes stored sales that are not in the file, so the stored history always matches it; products are only updated, because earlier runs refer to them. `simulate` refuses to run (exit code 3) unless the stored products and sales equal the validated input files; run `import` again, or delete the database file if the catalogue changed. Output files are replaced on every run. Each `simulate` adds new runs to the database, so the database keeps the runs of earlier executions. Every run has a `run_id`, empty in the CSV files only if the run was not stored. Money is written with two decimals, `fulfilment_rate` with four decimals (empty when demand is zero), `mean_daily_units` with eight decimals, and days start at 1.
 
 | File | Columns |
 |---|---|
 | `historical_summary.csv` | `product_id, days, units_sold, mean_daily_units, revenue, cost_of_goods_sold, gross_profit` |
 | `daily_simulation.csv` | `run_id, scenario, policy, day, product_id, opening_stock, arrivals, demand, units_sold, lost_sales, closing_stock, order_quantity, revenue, cogs, holding_cost, ordering_cost` |
-| `policy_comparison.csv` | `run_id, scenario, policy, product_id, demand, units_sold, lost_sales, fulfilment_rate, revenue, cogs, gross_profit, holding_cost, ordering_cost, operating_result, final_stock, final_inventory_value, outstanding_order_units`, one row per product and a `SHOP` row per run |
+| `policy_comparison.csv` | `run_id, scenario, policy, product_id, demand, units_sold, lost_sales, fulfilment_rate, revenue, cogs, gross_profit, holding_cost, ordering_cost, operating_result, final_stock, final_inventory_value, outstanding_order_units`, one row per product and a `SHOP` row per run; with the promotion, two more rows (one per policy) with scenario `promotion_minus_baseline`, product `SHOP`, no `run_id` or `fulfilment_rate`, and every other number equal to promotion minus baseline |
 | `validation_report.txt` | the input checks |
-| `report.txt` | configuration, historical sales, results per scenario and policy, recommendation, promotion effect (promotion minus baseline revenue, operating result and lost sales), assumptions and limitations |
+| `report.txt` | configuration (including costs, policy parameters and the promotion settings), historical sales, results per scenario and policy, recommendation, promotion effect (promotion minus baseline revenue, operating result and lost sales), assumptions and limitations |
 
 ## Input Files and Rounding
 
@@ -265,16 +267,23 @@ python -m inventory_sim --config config/core.toml run-all
 # or one step at a time: validate, init-db, import, summary, simulate
 ```
 
-To reproduce the demonstration, run both configurations:
+Step by step, from the repository root:
+
+1. `python -m inventory_sim --config config/core.toml init-db`
+2. `python -m inventory_sim --config config/core.toml import`
+3. `python -m inventory_sim --config config/core.toml summary`
+4. `python -m inventory_sim --config config/core.toml simulate`
+
+To reproduce the demonstration in one step per configuration, run both:
 
 ```bash
 python -m inventory_sim --config config/core.toml run-all
 python -m inventory_sim --config config/promotion.toml run-all
 ```
 
-The results go to `results/core` and `results/promotion`.
+The results go to `results/core` and `results/promotion`. To reproduce the submitted outputs with the same run ids, delete the `working/` folder first, then run `core.toml` and after it `promotion.toml`.
 
-`summary` and `run-all` also print revenue by category, the best sellers and the saved runs. The best sellers cover the dates given with `--start-date` and `--end-date` (`YYYY-MM-DD`, default all dates), for example `python -m inventory_sim --config config/core.toml --start-date 2024-01-01 --end-date 2024-01-31 summary`. A bad date, or a start date after the end date, is a usage error.
+`summary` and `run-all` also print revenue by category, the best sellers and the saved runs (with units sold, lost sales, revenue and operating result). The best sellers cover the dates given with `--start-date` and `--end-date` (`YYYY-MM-DD`, default all dates; the data covers 2026-01-01 to 2026-03-31), for example `python -m inventory_sim --config config/core.toml --start-date 2026-01-01 --end-date 2026-01-31 summary`. A bad date, or a start date after the end date, is a usage error.
 
 `validate`, `import`, `simulate` and `run-all` check the input CSVs first and write `validation_report.txt` to the configured output directory. With the promotion extension selected, the promoted product ids must also exist in the catalogue, and the discounted price of each promoted product must not fall below its purchase cost.
 
@@ -282,11 +291,11 @@ The results go to `results/core` and `results/promotion`.
 |---|---|
 | 0 | success |
 | 1 | invalid input data, see `validation_report.txt` |
-| 2 | invalid configuration |
+| 2 | invalid configuration, or a command-line usage error such as a bad date |
 | 3 | the database is not initialised or does not hold the input files' data; run `init-db` and `import` |
 | 4 | a file could not be read or written |
 
-Developed and tested with Python 3.12 and NumPy 2.5.4.
+Developed and tested with Python 3.12, NumPy 2.5.4 and pytest 9.2.0.
 
 
 ## Team Contributions
@@ -294,4 +303,4 @@ Developed and tested with Python 3.12 and NumPy 2.5.4.
 
 ## Project Status
 
-In development.
+The application is complete. The only open item is the team split (see the checklist above).

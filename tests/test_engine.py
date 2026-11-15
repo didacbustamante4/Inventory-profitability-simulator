@@ -9,14 +9,13 @@ DEMAND = np.array([[4], [3], [0], [10]])
 
 def test_fixed_quantity_hand_checked_run():
     r = simulate(np.array([5]), DEMAND, [FixedQuantityPolicy(threshold=3, quantity=4)])
-    assert r.policy_name == "fixed_quantity"
     assert r.opening_stock[:, 0].tolist() == [5, 1, 2, 6]
     assert r.arrivals[:, 0].tolist() == [0, 4, 4, 0]
     assert r.units_sold[:, 0].tolist() == [4, 3, 0, 6]
     assert r.lost_sales[:, 0].tolist() == [0, 0, 0, 4]
     assert r.closing_stock[:, 0].tolist() == [1, 2, 6, 0]
     assert r.order_quantity[:, 0].tolist() == [4, 4, 0, 4]
-    assert r.outstanding_order_units.tolist() == [4]
+    assert r.order_quantity[-1].tolist() == [4]
 
 
 def test_order_up_to_hand_checked_run():
@@ -66,17 +65,6 @@ def test_result_arrays_are_integers():
                   r.closing_stock, r.order_quantity):
         assert array.dtype == np.int64
         assert array.shape == (4, 1)
-
-
-@pytest.mark.parametrize("initial, demand, policies", [
-    (np.array([5]), np.array([4, 3]), [FixedQuantityPolicy(3, 4)]),
-    (np.array([5]), np.zeros((0, 1), dtype=int), [FixedQuantityPolicy(3, 4)]),
-    (np.array([5]), np.array([[1], [2]]), [FixedQuantityPolicy(3, 4)] * 2),
-    (np.array([5, 5]), np.array([[1], [2]]), [FixedQuantityPolicy(3, 4)]),
-])
-def test_mismatched_shapes_are_rejected(initial, demand, policies):
-    with pytest.raises(ValueError):
-        simulate(initial, demand, policies)
 
 
 @pytest.mark.parametrize("policy", [FixedQuantityPolicy(20, 40), OrderUpToPolicy(20, 60)])

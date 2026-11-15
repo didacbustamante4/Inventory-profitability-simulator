@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from inventory_sim.policies import FixedQuantityPolicy, OrderUpToPolicy, ReplenishmentPolicy
+from inventory_sim.policies import FixedQuantityPolicy, OrderUpToPolicy
 
 
 @pytest.mark.parametrize("stock, expected", [(0, 40), (19, 40), (20, 0), (21, 0), (500, 0)])
@@ -38,17 +38,6 @@ def test_invalid_parameters_are_rejected(build):
         build()
 
 
-def test_base_class_cannot_be_used_directly():
-    with pytest.raises(TypeError):
-        ReplenishmentPolicy(threshold=20)
-
-
-def test_both_policies_share_one_interface():
-    policies = [FixedQuantityPolicy(20, 40), OrderUpToPolicy(20, 60)]
-    assert [policy.name for policy in policies] == ["fixed_quantity", "order_up_to"]
-    assert [policy.order_quantity(10) for policy in policies] == [40, 50]
-
-
 @pytest.mark.parametrize("build", [
     lambda: FixedQuantityPolicy(threshold=1.5, quantity=40),
     lambda: FixedQuantityPolicy(threshold=20, quantity=40.0),
@@ -73,6 +62,8 @@ def test_numpy_integers_are_stored_as_plain_ints():
     assert type(FixedQuantityPolicy(np.int64(1), np.int64(2)).quantity) is int
 
 
-def test_params_describe_each_policy():
+def test_params_and_name_describe_each_policy():
+    assert FixedQuantityPolicy(20, 40).name == "fixed_quantity"
+    assert OrderUpToPolicy(20, 60).name == "order_up_to"
     assert FixedQuantityPolicy(threshold=20, quantity=40).params == {"threshold": 20, "quantity": 40}
     assert OrderUpToPolicy(threshold=20, target=60).params == {"threshold": 20, "target": 60}

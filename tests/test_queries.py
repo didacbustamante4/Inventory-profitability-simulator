@@ -8,7 +8,8 @@ from inventory_sim.database import (connect, import_products, import_sales, init
 from inventory_sim.models import DailyResultRow, Product, SaleRecord
 from inventory_sim.money import format_cents
 from inventory_sim.queries import (best_sellers, history_matrix, revenue_by_category,
-                                   simulation_run_summary, units_and_revenue_by_product)
+                                   sales_matrix, simulation_run_summary, stored_products,
+                                   units_and_revenue_by_product)
 from inventory_sim.validation import validate_inputs
 
 PRODUCTS = [
@@ -95,6 +96,21 @@ def test_history_matrix_of_the_shipped_data(shipped):
     assert units[:, 0].sum() == 733
 
 
+def test_history_matrix_of_uneven_products_is_empty(small):
+    import_products(small, [Product("P4", "Cup", "Kitchen", 50, 150, 5)])
+    _, units = history_matrix(small)
+    assert units.shape == (0, 4)
+
+
+def test_sales_matrix_equals_the_history_matrix_of_the_same_sales(small):
+    assert sales_matrix(["P1", "P2", "P3"], SALES).tolist() == history_matrix(small)[1].tolist()
+
+
+def test_stored_products_are_returned_in_id_order(conn):
+    import_products(conn, PRODUCTS[::-1])
+    assert stored_products(conn) == PRODUCTS
+
+
 def test_history_matrix_of_an_empty_database_has_no_rows(conn):
     product_ids, units = history_matrix(conn)
     assert product_ids == []
@@ -110,6 +126,6 @@ def test_run_summary_totals_each_run_and_keeps_runs_without_results(small):
         DailyResultRow(2, "P1", 5, 0, 7, 5, 2, 0, 4, 400, 150, 0, 100),
     ])
     assert simulation_run_summary(small) == [
-        (first, "baseline", "fixed_quantity", 7, 2, 10, 2, 800),
-        (second, "promotion", "fixed_quantity", 7, 2, 0, 0, 0),
+        (first, "baseline", "fixed_quantity", 7, 2, 10, 2, 800, 800 - 300 - 10 - 100),
+        (second, "promotion", "fixed_quantity", 7, 2, 0, 0, 0, 0),
     ]

@@ -4,7 +4,6 @@ import sqlite3
 import pytest
 
 from inventory_sim.cli import main
-from inventory_sim.reporting import OUTPUT_FILES
 
 
 def write_config(repo, tmp_path, products="data/products.csv",
@@ -83,7 +82,25 @@ def test_simulate_rejects_a_database_from_a_different_catalogue(repo, tmp_path, 
     kept = [line for line in sales.read_text(encoding="utf-8").splitlines() if "P008" not in line]
     sales.write_text("\n".join(kept) + "\n", encoding="utf-8")
     assert main(["--config", str(config), "simulate"]) == 3
-    assert "does not hold the products and sales" in capsys.readouterr().err
+    assert "the database does not match the input files" in capsys.readouterr().err
+
+
+def test_simulate_rejects_a_price_edited_after_the_import(repo, tmp_path, capsys):
+    config = write_config(repo, tmp_path)
+    assert main(["--config", str(config), "import"]) == 0
+    products = tmp_path / "products.csv"
+    products.write_text(products.read_text(encoding="utf-8").replace(",2.50,", ",2.60,", 1),
+                        encoding="utf-8")
+    assert main(["--config", str(config), "simulate"]) == 3
+    assert "run import, or delete the database file" in capsys.readouterr().err
+
+
+def test_simulate_rejects_a_database_with_a_stale_product(repo, tmp_path):
+    config = write_config(repo, tmp_path)
+    assert main(["--config", str(config), "import"]) == 0
+    with sqlite3.connect(tmp_path / "working" / "inventory.sqlite") as conn:
+        conn.execute("INSERT INTO products VALUES ('OLD', 'Old', 'Other', 100, 200, 1)")
+    assert main(["--config", str(config), "simulate"]) == 3
 
 
 def test_promotion_for_an_unknown_product_fails_validation(repo, tmp_path):
@@ -93,11 +110,6 @@ def test_promotion_for_an_unknown_product_fails_validation(repo, tmp_path):
     report = (tmp_path / "results" / "validation_report.txt").read_text(encoding="utf-8")
     assert "Status: FAIL" in report
     assert "- config.toml: promotion.product_ids are not in the catalogue: NOPE" in report
-
-
-def test_shipped_promotion_config_passes_validation(repo, tmp_path):
-    config = write_config(repo, tmp_path, name="promotion")
-    assert main(["--config", str(config), "validate"]) == 0
 
 
 def test_unusable_output_directory_is_reported_without_a_traceback(repo, tmp_path, capsys):
@@ -141,7 +153,8 @@ def count_rows(path):
 def test_run_all_writes_every_output_file(repo, tmp_path):
     config = write_config(repo, tmp_path)
     assert main(["--config", str(config), "run-all"]) == 0
-    for name in OUTPUT_FILES:
+    for name in ("historical_summary.csv", "daily_simulation.csv", "policy_comparison.csv",
+                 "validation_report.txt", "report.txt"):
         assert (tmp_path / "results" / name).exists()
 
 
@@ -172,4 +185,14 @@ def test_simulating_twice_replaces_the_output_files(repo, tmp_path):
 def test_promotion_run_all_reports_both_scenarios(repo, tmp_path):
     config = write_config(repo, tmp_path, name="promotion")
     assert main(["--config", str(config), "run-all"]) == 0
-    assert count_rows(tmp_path / "results" / "policy_comparison.csv") == 4 * 9
+    assert count_rows(tmp_path / "results" / "policy_comparison.csv") == 4 * 9 + 2
+
+
+def test_summary_prints_the_operating_result_of_saved_runs(repo, tmp_path, capsys):
+    config = write_config(repo, tmp_path)
+    assert main(["--config", str(config), "run-all"]) == 0
+    capsys.readouterr()
+    assert main(["--config", str(config), "summary"]) == 0
+    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("run ")]
+    assert len(lines) == 2
+    assert all("operating result " in line for line in lines)

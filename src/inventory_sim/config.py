@@ -1,7 +1,6 @@
 import json
 import math
 import tomllib
-from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -23,6 +22,8 @@ class ConfigError(ValueError):
 
 @dataclass(frozen=True)
 class FilePaths:
+    """The input, database and output paths, already resolved."""
+
     products: Path
     historical_sales: Path
     database: Path
@@ -31,6 +32,8 @@ class FilePaths:
 
 @dataclass(frozen=True)
 class SimulationSettings:
+    """The simulation length, random seed and currency."""
+
     days: int
     seed: int
     currency: str = "EUR"
@@ -38,18 +41,24 @@ class SimulationSettings:
 
 @dataclass(frozen=True)
 class DemandSettings:
+    """How demand is generated."""
+
     model: str
     mean_source: str
 
 
 @dataclass(frozen=True)
 class CostSettings:
+    """The holding cost per unit per day and the fixed cost per order, in cents."""
+
     holding_per_unit_per_day_cents: int
     fixed_per_product_order_cents: int
 
 
 @dataclass(frozen=True)
 class PolicySettings:
+    """The parameters of the two replenishment policies."""
+
     fixed_quantity_threshold: int
     fixed_quantity_quantity: int
     order_up_to_threshold: int
@@ -69,6 +78,8 @@ class PromotionSettings:
 
 @dataclass(frozen=True)
 class Config:
+    """The validated configuration file."""
+
     source_path: Path
     files: FilePaths
     simulation: SimulationSettings
@@ -146,14 +157,6 @@ def _value(table: dict[str, Any], where: str, key: str) -> Any:
     return table[key]
 
 
-def _is_int(value: Any) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
-def _is_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
-
-
 def _non_empty_str(value: Any) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
@@ -161,7 +164,7 @@ def _non_empty_str(value: Any) -> bool:
 def _int(table: dict[str, Any], where: str, key: str, minimum: int,
          maximum: int = MAX_UNITS) -> int:
     value = _value(table, where, key)
-    if not _is_int(value) or value < minimum:
+    if not isinstance(value, int) or isinstance(value, bool) or value < minimum:
         raise ConfigError(f"{where}.{key} must be an integer of at least {minimum}, "
                           f"got {value!r}")
     if value > maximum:
@@ -171,7 +174,8 @@ def _int(table: dict[str, Any], where: str, key: str, minimum: int,
 
 def _number(table: dict[str, Any], where: str, key: str) -> float:
     value = _value(table, where, key)
-    if not _is_number(value) or not math.isfinite(value):
+    if (not isinstance(value, (int, float)) or isinstance(value, bool)
+            or not math.isfinite(value)):
         raise ConfigError(f"{where}.{key} must be a finite number, got {value!r}")
     return value
 
@@ -184,7 +188,11 @@ def _string(table: dict[str, Any], where: str, key: str) -> str:
 
 
 def _path(table: dict[str, Any], base_dir: Path, key: str) -> Path:
-    return resolve_path(base_dir, _string(table, "files", key))
+    value = _string(table, "files", key)
+    if "\0" in value:
+        raise ConfigError(f"path {value!r} contains a NUL character")
+    candidate = Path(value)
+    return candidate if candidate.is_absolute() else (base_dir / candidate).resolve()
 
 
 def _choice(table: dict[str, Any], where: str, key: str, allowed: tuple[str, ...]) -> str:
@@ -192,18 +200,6 @@ def _choice(table: dict[str, Any], where: str, key: str, allowed: tuple[str, ...
     if not isinstance(value, str) or value not in allowed:
         options = ", ".join(repr(option) for option in allowed)
         raise ConfigError(f"{where}.{key} must be one of {options}, got {value!r}")
-    return value
-
-
-def _list(table: dict[str, Any], where: str, key: str, check: Callable[[Any], bool],
-          item_kind: str) -> list[Any]:
-    value = _value(table, where, key)
-    if not isinstance(value, list) or not all(check(item) for item in value):
-        raise ConfigError(f"{where}.{key} must be a list of {item_kind}, got {value!r}")
-    if not value:
-        raise ConfigError(f"{where}.{key} must not be empty")
-    if len(set(value)) != len(value):
-        raise ConfigError(f"{where}.{key} must not contain duplicates, got {value!r}")
     return value
 
 
@@ -247,7 +243,14 @@ def _policies(fixed_quantity: dict[str, Any], order_up_to: dict[str, Any]) -> Po
 
 
 def _promotion(table: dict[str, Any], days: int) -> PromotionSettings:
-    product_ids = _list(table, "promotion", "product_ids", _non_empty_str, "non-empty strings")
+    product_ids = _value(table, "promotion", "product_ids")
+    if not isinstance(product_ids, list) or not all(_non_empty_str(item) for item in product_ids):
+        raise ConfigError("promotion.product_ids must be a list of non-empty strings, "
+                          f"got {product_ids!r}")
+    if not product_ids:
+        raise ConfigError("promotion.product_ids must not be empty")
+    if len(set(product_ids)) != len(product_ids):
+        raise ConfigError(f"promotion.product_ids must not contain duplicates, got {product_ids!r}")
     start = _int(table, "promotion", "start_day", 1)
     end = _int(table, "promotion", "end_day", 1)
     if end < start or end > days:
@@ -262,11 +265,3 @@ def _promotion(table: dict[str, Any], days: int) -> PromotionSettings:
         raise ConfigError(f"promotion.demand_multiplier must be greater than 0 and at most "
                           f"{MAX_DEMAND_MULTIPLIER}, got {multiplier!r}")
     return PromotionSettings(tuple(product_ids), start, end, discount, multiplier)
-
-
-def resolve_path(base_dir: Path, value: str) -> Path:
-    """Resolve a path relative to the configuration file's directory."""
-    if "\0" in value:
-        raise ConfigError(f"path {value!r} contains a NUL character")
-    candidate = Path(value)
-    return candidate if candidate.is_absolute() else (base_dir / candidate).resolve()
