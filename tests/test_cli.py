@@ -4,7 +4,6 @@ import sqlite3
 import pytest
 
 from inventory_sim.cli import main
-from inventory_sim.reporting import OUTPUT_FILES
 
 
 def write_config(repo, tmp_path, products="data/products.csv",
@@ -154,7 +153,8 @@ def count_rows(path):
 def test_run_all_writes_every_output_file(repo, tmp_path):
     config = write_config(repo, tmp_path)
     assert main(["--config", str(config), "run-all"]) == 0
-    for name in OUTPUT_FILES:
+    for name in ("historical_summary.csv", "daily_simulation.csv", "policy_comparison.csv",
+                 "validation_report.txt", "report.txt"):
         assert (tmp_path / "results" / name).exists()
 
 

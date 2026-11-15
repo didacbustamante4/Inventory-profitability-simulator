@@ -1,11 +1,9 @@
 import csv
-import sqlite3
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-from inventory_sim.database import import_products, init_schema
 from inventory_sim.demand import estimate_daily_means
 from inventory_sim.validation import validate_inputs
 
