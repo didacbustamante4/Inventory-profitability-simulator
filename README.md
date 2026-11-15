@@ -245,7 +245,7 @@ If any check fails, nothing is imported or simulated. `validation_report.txt` is
 
 ## Configuration Limits
 
-The configuration is rejected when a value is outside these limits, which keep runs small and every number within what SQLite can store.
+Keys that the program does not use are ignored, so a misspelled optional key such as `currency` has no effect. The configuration is rejected when a value is outside these limits, which keep runs small and every number within what SQLite can store.
 
 | Setting | Limit |
 |---|---|
@@ -297,7 +297,7 @@ The results go to `results/core` and `results/promotion`. To reproduce the submi
 | 3 | the database is not initialised or does not hold the input files' data; run `init-db` and `import` |
 | 4 | a file could not be read or written |
 
-Developed and tested with Python 3.12, NumPy 2.5.4 and pytest 9.2.0.
+Developed and tested with Python 3.12, NumPy 2.5.4 and pytest 9.2.0. The tests also pass on Python 3.11 with NumPy 2.4.6.
 
 
 ## Team Contributions

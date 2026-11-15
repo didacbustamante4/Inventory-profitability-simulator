@@ -165,7 +165,7 @@ def recommendation(runs: list[ScenarioRun]) -> str:
         costs = shop.holding_cost_cents + shop.ordering_cost_cents
         evidence.append(f"{run.policy.name}: holding plus ordering cost {format_cents(costs)} EUR, "
                         f"lost sales {shop.lost_sales} units.")
-    return f"{scenario}: {verdict} {" ".join(evidence)} The result rests on one seeded demand path."
+    return f"{scenario}: {verdict} {' '.join(evidence)} The result rests on one seeded demand path."
 
 
 def _scenarios(runs: list[ScenarioRun]) -> dict[str, list[ScenarioRun]]:
