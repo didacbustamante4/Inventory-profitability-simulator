@@ -302,18 +302,18 @@ Developed and tested with Python 3.12, NumPy 2.5.4 and pytest 9.2.0.
 
 ## Team Contributions
 
-*Draft. Replace the names in square brackets and correct every row so that it states what each member actually did.*
+*Draft assignment. Each member confirms their row, and adds one line on what they wrote, changed, tested or corrected, before submission.*
 
 The code was divided into six sections of similar size along the data flow. Each member is responsible for one section and reviewed the next one, so every section was read by two people. How AI tools were used is described in `docs/ai-use-statement.md`.
 
 | Member | Section responsible for | Files | Reviewed |
 |---|---|---|---|
-| [Name 1] | Configuration | `config.py`, `config/*.toml`, `tests/test_config.py` | Input validation |
-| [Name 2] | Input validation | `validation.py`, `validation/`, `tests/test_validation_*.py` | Database and SQL |
-| [Name 3] | Database and SQL | `database.py`, `queries.py`, `schema.sql`, `models.py`, `tests/test_database.py`, `tests/test_queries.py` | Demand, policies and engine |
-| [Name 4] | Demand, policies, engine and commands | `demand.py`, `policies.py`, `engine.py`, `money.py`, `cli.py` and their tests | Measures and promotion |
-| [Name 5] | Measures and promotion | `metrics.py`, `scenarios.py`, `extensions/promotion.py` and their tests | Reports |
-| [Name 6] | Reports and documents | `reporting.py`, `tests/test_reporting.py`, `docs/design-note.md`, `presentation.ipynb` | Configuration |
+| taiki34 | Configuration | `config.py`, `config/*.toml`, `tests/test_config.py` | Input validation |
+| Francesco Serra | Input validation | `validation.py`, `validation/`, `tests/test_validation_*.py` | Database and SQL |
+| gabriele05pv | Database and SQL | `database.py`, `queries.py`, `schema.sql`, `models.py`, `tests/test_database.py`, `tests/test_queries.py` | Demand, policies and engine |
+| Lev | Demand, policies, engine and commands | `demand.py`, `policies.py`, `engine.py`, `money.py`, `cli.py` and their tests | Measures and promotion |
+| didacbustamante4 | Measures and promotion | `metrics.py`, `scenarios.py`, `extensions/promotion.py` and their tests | Reports |
+| Giada Monticelli | Reports and documents | `reporting.py`, `tests/test_reporting.py`, `docs/design-note.md`, `presentation.ipynb` | Configuration |
 
 For each member, state in one line what they wrote, changed, tested or corrected in their section: [to be completed].
 
