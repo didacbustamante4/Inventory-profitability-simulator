@@ -57,11 +57,15 @@ class ProductSalesRow(NamedTuple):
 
 
 class CategoryRevenueRow(NamedTuple):
+    """Historical revenue of one category."""
+
     category: str
     revenue_cents: int
 
 
 class BestSellerRow(NamedTuple):
+    """Units sold of one product in a date range."""
+
     product_id: str
     name: str
     units_sold: int
