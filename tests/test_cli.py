@@ -190,4 +190,4 @@ def test_simulating_twice_replaces_the_output_files(repo, tmp_path):
 def test_promotion_run_all_reports_both_scenarios(repo, tmp_path):
     config = write_config(repo, tmp_path, name="promotion")
     assert main(["--config", str(config), "run-all"]) == 0
-    assert count_rows(tmp_path / "results" / "policy_comparison.csv") == 4 * 9
+    assert count_rows(tmp_path / "results" / "policy_comparison.csv") == 4 * 9 + 2
