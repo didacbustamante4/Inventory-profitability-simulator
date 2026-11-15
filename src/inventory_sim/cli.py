@@ -23,8 +23,6 @@ from inventory_sim.scenarios import ScenarioRun, run_scenarios
 from inventory_sim.validation import ValidationResult, parse_iso_date, validate_inputs
 
 VALIDATED_COMMANDS = ("validate", "import", "simulate", "run-all")
-DEFAULT_START_DATE = "0001-01-01"
-DEFAULT_END_DATE = "9999-12-31"
 EXIT_VALIDATION_FAILED = 1
 EXIT_CONFIG_ERROR = 2
 EXIT_DATABASE_ERROR = 3
@@ -40,11 +38,11 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="inventory_sim",
                                      description="Inventory and profitability simulator")
     parser.add_argument("--config", required=True, help="path to a TOML configuration file")
-    parser.add_argument("--start-date", default=DEFAULT_START_DATE,
+    parser.add_argument("--start-date", default="0001-01-01",
                         help="first date for best sellers, YYYY-MM-DD")
-    parser.add_argument("--end-date", default=DEFAULT_END_DATE,
+    parser.add_argument("--end-date", default="9999-12-31",
                         help="last date for best sellers, YYYY-MM-DD")
-    parser.add_argument("command", choices=list(COMMANDS))
+    parser.add_argument("command", choices=["validate", *COMMANDS])
     return parser
 
 
@@ -75,10 +73,6 @@ def check_inputs(config: Config) -> ValidationResult:
         print(f"validation failed with {len(result.issues)} issue(s), see {report}",
               file=sys.stderr)
     return result
-
-
-def run_validate(config: Config, args: argparse.Namespace, inputs: ValidationResult | None) -> None:
-    """The validate command; the checks have already run."""
 
 
 def run_init_db(config: Config, args: argparse.Namespace, inputs: ValidationResult | None) -> None:
@@ -152,15 +146,13 @@ def run_simulate(config: Config, args: argparse.Namespace, inputs: ValidationRes
 
 
 def run_all(config: Config, args: argparse.Namespace, inputs: ValidationResult | None) -> None:
-    """Initialise the database, import, summarise and simulate."""
-    run_init_db(config, args, inputs)
+    """Import, summarise and simulate."""
     run_import(config, args, inputs)
     run_summary(config, args, inputs)
     run_simulate(config, args, inputs)
 
 
 COMMANDS = {
-    "validate": run_validate,
     "init-db": run_init_db,
     "import": run_import,
     "summary": run_summary,
@@ -179,7 +171,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             inputs = check_inputs(config)
             if not inputs.ok:
                 return EXIT_VALIDATION_FAILED
-        COMMANDS[args.command](config, args, inputs)
+        if args.command != "validate":
+            COMMANDS[args.command](config, args, inputs)
         return 0
     except ConfigError as exc:
         print(f"configuration error: {exc}", file=sys.stderr)
