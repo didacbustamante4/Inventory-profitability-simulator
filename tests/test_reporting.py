@@ -130,12 +130,25 @@ def test_report_contains_every_section(repo, catalogue_and_means, tmp_path):
         assert expected in text
 
 
+def test_report_header_shows_the_effective_configuration(repo, catalogue_and_means, tmp_path):
+    config, runs = build_runs(repo, catalogue_and_means, "promotion")
+    write_report(tmp_path / "report.txt", config, runs, numpy_version="9.9.9")
+    text = (tmp_path / "report.txt").read_text(encoding="utf-8")
+    for expected in ("Holding cost per unit per day: 0.02 EUR", "Fixed cost per order: 1.00 EUR",
+                     "Fixed quantity policy: threshold=20, quantity=40",
+                     "Order up to policy: threshold=20, target=60",
+                     "Promotion: products P001, P002, days 15 to 30, discount 0.1, "
+                     "demand multiplier 1.5"):
+        assert expected in text
+
+
 def test_report_without_promotion_has_no_promotion_section(repo, catalogue_and_means, tmp_path):
     config, runs = build_runs(repo, catalogue_and_means)
     write_report(tmp_path / "report.txt", config, runs, numpy_version="9.9.9")
     text = (tmp_path / "report.txt").read_text(encoding="utf-8")
     assert "PROMOTION EFFECT" not in text
     assert "Extension: none" in text
+    assert "Promotion:" not in text
 
 
 def test_writing_twice_replaces_the_file(repo, catalogue_and_means, tmp_path):

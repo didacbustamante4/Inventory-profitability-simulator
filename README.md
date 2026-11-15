@@ -215,7 +215,7 @@ Importing the same files again does not duplicate anything: a product or a produ
 | `daily_simulation.csv` | `run_id, scenario, policy, day, product_id, opening_stock, arrivals, demand, units_sold, lost_sales, closing_stock, order_quantity, revenue, cogs, holding_cost, ordering_cost` |
 | `policy_comparison.csv` | `run_id, scenario, policy, product_id, demand, units_sold, lost_sales, fulfilment_rate, revenue, cogs, gross_profit, holding_cost, ordering_cost, operating_result, final_stock, final_inventory_value, outstanding_order_units`, one row per product and a `SHOP` row per run; with the promotion, two more rows (one per policy) with scenario `promotion_minus_baseline`, product `SHOP`, no `run_id` or `fulfilment_rate`, and every other number equal to promotion minus baseline |
 | `validation_report.txt` | the input checks |
-| `report.txt` | configuration, historical sales, results per scenario and policy, recommendation, promotion effect (promotion minus baseline revenue, operating result and lost sales), assumptions and limitations |
+| `report.txt` | configuration (including costs, policy parameters and the promotion settings), historical sales, results per scenario and policy, recommendation, promotion effect (promotion minus baseline revenue, operating result and lost sales), assumptions and limitations |
 
 ## Input Files and Rounding
 

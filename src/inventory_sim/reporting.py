@@ -227,6 +227,7 @@ def write_report(path: Path, config: Config, runs: list[ScenarioRun], *,
                  best_sellers: Iterable[BestSellerRow] = ()) -> None:
     """Write report.txt with the setup, results per scenario, recommendation and caveats."""
     grouped = _scenarios(runs)
+    costs, policies = config.costs, config.policies
     lines = [
         "INVENTORY AND PROFITABILITY REPORT",
         "",
@@ -236,8 +237,20 @@ def write_report(path: Path, config: Config, runs: list[ScenarioRun], *,
         f"Currency: {config.simulation.currency}",
         f"Random numbers: NumPy {numpy_version}, numpy.random.default_rng (PCG64)",
         f"Extension: {config.extension or 'none'}",
-        "",
+        f"Holding cost per unit per day: {format_cents(costs.holding_per_unit_per_day_cents)} EUR",
+        f"Fixed cost per order: {format_cents(costs.fixed_per_product_order_cents)} EUR",
+        f"Fixed quantity policy: threshold={policies.fixed_quantity_threshold}, "
+        f"quantity={policies.fixed_quantity_quantity}",
+        f"Order up to policy: threshold={policies.order_up_to_threshold}, "
+        f"target={policies.order_up_to_target}",
     ]
+    if config.promotion is not None:
+        promotion = config.promotion
+        lines.append(f"Promotion: products {', '.join(promotion.product_ids)}, "
+                     f"days {promotion.start_day} to {promotion.end_day}, "
+                     f"discount {promotion.discount_fraction}, "
+                     f"demand multiplier {promotion.demand_multiplier}")
+    lines.append("")
     category_revenue, best_sellers = list(category_revenue), list(best_sellers)
     if category_revenue or best_sellers:
         lines.append("HISTORICAL SALES")
