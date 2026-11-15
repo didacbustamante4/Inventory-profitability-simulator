@@ -90,6 +90,8 @@ src/inventory_sim/
   cli.py         command-line entry point
 tests/         pytest tests
 working/, results/   created by the program (gitignored)
+sample_outputs/      the submitted outputs of core.toml and promotion.toml, copied from results/
+docs/design-note.md  architecture, inheritance, database structure, assumptions and limitations
 ```
 
 

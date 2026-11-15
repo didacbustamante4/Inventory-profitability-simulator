@@ -1,0 +1,9 @@
+INPUT VALIDATION REPORT
+Status: PASS
+Products file: ../data/products.csv
+Sales file: ../data/historical_sales.csv
+Valid product rows parsed: 8
+Valid sales rows parsed: 720
+Issues: 0
+
+All input checks passed.
