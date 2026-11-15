@@ -3,14 +3,14 @@ from datetime import date, timedelta
 import pytest
 from conftest import write_csv
 
+from inventory_sim.extensions import check_extension
+from inventory_sim.reporting import write_validation_report
 from inventory_sim.validation import (
     SALES_COLUMNS,
     ValidationResult,
-    check_extension,
     read_products,
     read_sales,
     validate_inputs,
-    write_validation_report,
 )
 
 PRODUCT_IDS = [f"P{i:03}" for i in range(1, 9)]

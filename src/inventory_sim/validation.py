@@ -1,5 +1,4 @@
 import csv
-import os
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
@@ -8,7 +7,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from inventory_sim.models import MAX_UNITS, SHOP_KEY, Product, SaleRecord
-from inventory_sim.money import MAX_MONEY_CENTS, discounted_cents, format_cents, to_cents
+from inventory_sim.money import MAX_MONEY_CENTS, format_cents, to_cents
 
 PRODUCT_COLUMNS = ("product_id", "name", "category", "purchase_cost",
                    "selling_price", "initial_stock")
@@ -28,7 +27,6 @@ class ValidationResult:
     products: dict[str, Product] = field(default_factory=dict)
     sales: list[SaleRecord] = field(default_factory=list)
     issues: list[ValidationIssue] = field(default_factory=list)
-    seen_pairs: set[tuple[date, str]] = field(default_factory=set)
     products_path: Path | None = None
     sales_path: Path | None = None
     sales_checked: bool = False
@@ -117,7 +115,6 @@ def _missing_values(values: dict[str, str]) -> str | None:
 
 def read_products(path: Path, result: ValidationResult) -> None:
     """Parse products.csv into result.products, recording any issues."""
-    result.products_path = path
     seen_ids = set()
     issue = partial(result.add_issue, path)
     rows = _read_rows(path, PRODUCT_COLUMNS, result, "catalogue",
@@ -156,11 +153,13 @@ def read_products(path: Path, result: ValidationResult) -> None:
         )
 
 
-def read_sales(path: Path, result: ValidationResult) -> None:
-    """Parse historical_sales.csv into result.sales, recording any issues."""
-    result.sales_path = path
-    result.sales_checked = True
-    seen_pairs = result.seen_pairs
+def read_sales(path: Path, result: ValidationResult) -> set[tuple[date, str]]:
+    """Parse historical_sales.csv into result.sales, recording any issues.
+
+    Returns every (date, product_id) pair seen, including rows rejected for other reasons,
+    which check_completeness needs.
+    """
+    seen_pairs: set[tuple[date, str]] = set()
     issue = partial(result.add_issue, path)
     rows = _read_rows(path, SALES_COLUMNS, result, "sales history",
                       "Sales history must contain daily records")
@@ -195,16 +194,18 @@ def read_sales(path: Path, result: ValidationResult) -> None:
             continue
 
         result.sales.append(SaleRecord(sale_date, product_id, quantity))
+    return seen_pairs
 
 
-def check_completeness(result: ValidationResult) -> None:
+def check_completeness(result: ValidationResult, seen_pairs: set[tuple[date, str]],
+                       sales_path: Path) -> None:
     """Record an issue for every product without the full consecutive date window."""
     if not result.products:
         return
 
-    source = str(result.sales_path) if result.sales_path is not None else "historical_sales.csv"
+    source = str(sales_path)
     dates_by_product: dict[str, set[date]] = {pid: set() for pid in result.products}
-    for sale_date, product_id in result.seen_pairs:
+    for sale_date, product_id in seen_pairs:
         if product_id in dates_by_product:
             dates_by_product[product_id].add(sale_date)
 
@@ -253,64 +254,7 @@ def validate_inputs(products_path: Path, sales_path: Path) -> ValidationResult:
     read_products(products_path, result)
     if not result.ok:
         return result
-    read_sales(sales_path, result)
-    check_completeness(result)
+    result.sales_checked = True
+    seen_pairs = read_sales(sales_path, result)
+    check_completeness(result, seen_pairs, sales_path)
     return result
-
-
-def check_extension(result: ValidationResult, config_path: Path, extension: str,
-                    params: dict) -> None:
-    """Record issues where the selected extension's settings do not fit the catalogue."""
-    if extension != "promotion":
-        return
-    unknown = sorted(set(params["product_ids"]) - set(result.products))
-    if unknown:
-        result.add_issue(config_path, None,
-                         f"promotion.product_ids are not in the catalogue: {', '.join(unknown)}")
-    for product_id in sorted(set(params["product_ids"]) & set(result.products)):
-        product = result.products[product_id]
-        price = discounted_cents(product.selling_price_cents, params["discount_fraction"])
-        if price < product.purchase_cost_cents:
-            result.add_issue(
-                config_path, None,
-                f"promotion.discount_fraction takes the price of {product_id!r} to "
-                f"{format_cents(price)}, below its purchase cost "
-                f"{format_cents(product.purchase_cost_cents)}",
-            )
-
-
-def _display_path(path: str | Path, base: Path | None) -> str:
-    if base is None:
-        return str(path)
-    try:
-        return Path(os.path.relpath(path, base)).as_posix()
-    except ValueError:
-        return str(path)
-
-
-def write_validation_report(result: ValidationResult, path: Path,
-                            relative_to: Path | None = None) -> None:
-    """Write validation_report.txt, showing input paths relative to relative_to if given."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="\n") as stream:
-        stream.write("INPUT VALIDATION REPORT\n")
-        stream.write(f"Status: {'PASS' if result.ok else 'FAIL'}\n")
-        if result.products_path is not None:
-            stream.write(f"Products file: {_display_path(result.products_path, relative_to)}\n")
-        if result.sales_path is not None:
-            stream.write(f"Sales file: {_display_path(result.sales_path, relative_to)}\n")
-        stream.write(f"Valid product rows parsed: {len(result.products)}\n")
-        if result.sales_checked:
-            stream.write(f"Valid sales rows parsed: {len(result.sales)}\n")
-        else:
-            stream.write("Sales file not checked because the catalogue is invalid\n")
-        stream.write(f"Issues: {len(result.issues)}\n\n")
-        if result.ok:
-            stream.write("All input checks passed.\n")
-        else:
-            stream.write("Validation failed. Do not import or simulate these inputs.\n")
-            for item in result.issues:
-                location = _display_path(item.file, relative_to)
-                if item.row is not None:
-                    location += f", row {item.row}"
-                stream.write(f"- {location}: {item.message}\n")
