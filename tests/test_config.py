@@ -59,9 +59,22 @@ def test_absolute_paths_are_kept_and_files_need_not_exist(repo, tmp_path):
     assert not config.files.historical_sales.exists()
 
 
-def test_currency_defaults_to_eur_and_unknown_keys_are_tolerated(repo, tmp_path):
-    path = write_config(repo, tmp_path, "core", ('currency = "EUR"', 'note = "extra"'))
+def test_currency_defaults_to_eur(repo, tmp_path):
+    path = write_config(repo, tmp_path, "core", ('currency = "EUR"', ''))
     assert load_config(path).simulation.currency == "EUR"
+
+
+@pytest.mark.parametrize("old, new, message", [
+    ('currency = "EUR"', 'curency = "USD"', r"table \[simulation\] has unknown keys: curency"),
+    ("quantity = 40", "quantity = 40\nsize = 1",
+     r"table \[policies.fixed_quantity\] has unknown keys: size"),
+    ("[extension]", "[extra]\nnote = 1\n[extension]",
+     r"the configuration file has unknown keys: extra"),
+])
+def test_unknown_keys_are_rejected(repo, tmp_path, old, new, message):
+    path = write_config(repo, tmp_path, "core", (old, new))
+    with pytest.raises(ConfigError, match=message):
+        load_config(path)
 
 
 @pytest.mark.parametrize("value, cents", [("0.02", 2), ("0.1", 10), ("0.29", 29), ("3", 300),
@@ -86,13 +99,19 @@ def test_currency_other_than_eur_is_rejected(repo, tmp_path):
         load_config(path)
 
 
-@pytest.mark.parametrize("value, cents", [("0.29", 29), ("2", 200), ("0", 0), ("1.005", 101),
-                                          ("1.004", 100)])
-def test_fixed_order_cost_rounds_half_up_to_integer_cents(repo, tmp_path, value, cents):
+@pytest.mark.parametrize("value, cents", [("0.29", 29), ("2", 200), ("0", 0)])
+def test_fixed_order_cost_converts_to_integer_cents(repo, tmp_path, value, cents):
     path = write_config(repo, tmp_path, "core", ("order = 1.00", f"order = {value}"))
     result = load_config(path).costs.fixed_per_product_order_cents
     assert result == cents
     assert isinstance(result, int)
+
+
+@pytest.mark.parametrize("value", ["1.005", "1.004"])
+def test_fixed_order_cost_with_a_fraction_of_a_cent_is_rejected(repo, tmp_path, value):
+    path = write_config(repo, tmp_path, "core", ("order = 1.00", f"order = {value}"))
+    with pytest.raises(ConfigError, match="fixed_per_product_order must be a whole number"):
+        load_config(path)
 
 
 def test_supplied_invalid_config_is_rejected(repo):
@@ -125,9 +144,9 @@ UP_TO = "threshold = 20\ntarget = 60"
 IDS = 'product_ids = ["P001", "P002"]'
 
 REJECTED = [
-    ("core", "[files]", "[filez]", r"table \[files\] is missing"),
+    ("core", "[files]", "[filez]", r"the configuration file has unknown keys: filez"),
     ("core", "[policies.order_up_to]", "[policies.other]",
-     r"table \[policies\.order_up_to\] is missing"),
+     r"table \[policies\] has unknown keys: other"),
     ("core", 'products = "../data/products.csv"', "", r"files\.products is missing"),
     ("core", '"../data/products.csv"', '" "', r"files\.products must be a non-empty string"),
     ("core", '"../data/products.csv"', "3", r"files\.products must be a non-empty string"),
@@ -204,12 +223,18 @@ def test_promotion_window_is_checked_against_the_simulation_length(repo, tmp_pat
         load_config(path)
 
 
-def test_extension_table_is_ignored_when_no_extension_is_selected(repo, tmp_path):
-    path = write_config(repo, tmp_path, "promotion", ('selected = "promotion"', 'selected = ""'),
-                        ("start_day = 15", "start_day = -5"))
+def test_promotion_table_is_not_used_when_no_extension_is_selected(repo, tmp_path):
+    path = write_config(repo, tmp_path, "promotion", ('selected = "promotion"', 'selected = ""'))
     config = load_config(path)
     assert config.extension == ""
     assert config.promotion is None
+
+
+def test_promotion_table_is_still_checked_when_no_extension_is_selected(repo, tmp_path):
+    path = write_config(repo, tmp_path, "promotion", ('selected = "promotion"', 'selected = ""'),
+                        ("start_day = 15", "start_day = -5"))
+    with pytest.raises(ConfigError, match="promotion.start_day"):
+        load_config(path)
 
 
 def test_to_json_records_the_effective_configuration(repo):

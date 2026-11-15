@@ -7,13 +7,26 @@ from pathlib import Path
 from typing import Any
 
 from inventory_sim.models import MAX_UNITS
-from inventory_sim.money import MAX_MONEY_CENTS, to_cents
+from inventory_sim.money import MAX_MONEY_CENTS
 
 EXTENSIONS = ("", "promotion")
 MAX_DAYS = 3650
 MAX_SEED = 2**63 - 1
 MAX_COST_EUR = MAX_MONEY_CENTS // 100
 MAX_DEMAND_MULTIPLIER = 100
+ALLOWED_KEYS = {
+    "": {"files", "simulation", "demand", "costs", "policies", "extension", "promotion"},
+    "files": {"products", "historical_sales", "database", "output_directory"},
+    "simulation": {"days", "seed", "currency"},
+    "demand": {"model", "mean_source"},
+    "costs": {"holding_per_unit_per_day", "fixed_per_product_order"},
+    "policies": {"fixed_quantity", "order_up_to"},
+    "policies.fixed_quantity": {"threshold", "quantity"},
+    "policies.order_up_to": {"threshold", "target"},
+    "extension": {"selected"},
+    "promotion": {"product_ids", "start_day", "end_day", "discount_fraction",
+                  "demand_multiplier"},
+}
 
 
 class ConfigError(ValueError):
@@ -99,6 +112,8 @@ def load_config(path: str | Path) -> Config:
     source = Path(path).resolve()
     data = _read_toml(source)
     base_dir = source.parent
+    _check_keys(data, "")
+    _table(data, "policies")
     files = _table(data, "files")
     simulation = _table(data, "simulation")
     demand = _table(data, "demand")
@@ -107,7 +122,12 @@ def load_config(path: str | Path) -> Config:
     order_up_to = _table(data, "policies.order_up_to")
     days = _int(simulation, "simulation", "days", 1, MAX_DAYS)
     extension = _choice(_table(data, "extension"), "extension", "selected", EXTENSIONS)
-    promotion = _promotion(_table(data, "promotion"), days) if extension == "promotion" else None
+    # A [promotion] table is checked whenever it is present, and used only when selected.
+    promotion = None
+    if extension == "promotion" or "promotion" in data:
+        promotion = _promotion(_table(data, "promotion"), days)
+    if extension != "promotion":
+        promotion = None
     return Config(
         source_path=source,
         files=FilePaths(
@@ -148,7 +168,15 @@ def _table(data: dict[str, Any], path: str) -> dict[str, Any]:
         node = node.get(part) if isinstance(node, dict) else None
     if not isinstance(node, dict):
         raise ConfigError(f"table [{path}] is missing or is not a table")
+    _check_keys(node, path)
     return node
+
+
+def _check_keys(table: dict[str, Any], path: str) -> None:
+    unknown = sorted(set(table) - ALLOWED_KEYS[path])
+    if unknown:
+        where = f"table [{path}]" if path else "the configuration file"
+        raise ConfigError(f"{where} has unknown keys: {', '.join(unknown)}")
 
 
 def _value(table: dict[str, Any], where: str, key: str) -> Any:
@@ -212,18 +240,21 @@ def _cost(table: dict[str, Any], where: str, key: str) -> float:
     return value
 
 
+def _whole_cents(table: dict[str, Any], key: str) -> int:
+    # A cost with a fraction of a cent is rejected, not rounded: rounding a holding rate of
+    # 0.015 to 0.02 would silently raise the holding cost by a third.
+    value = _cost(table, "costs", key)
+    cents = Decimal(str(value)) * 100
+    if cents != cents.to_integral_value():
+        raise ConfigError(f"costs.{key} must be a whole number of cents "
+                          f"(at most two decimals), got {value!r}")
+    return int(cents)
+
+
 def _costs(table: dict[str, Any]) -> CostSettings:
-    holding = _cost(table, "costs", "holding_per_unit_per_day")
-    fixed = _cost(table, "costs", "fixed_per_product_order")
-    # A rate with a fraction of a cent is rejected, not rounded: rounding 0.015 to 0.02
-    # would silently raise the holding cost by a third.
-    holding_cents = Decimal(str(holding)) * 100
-    if holding_cents != holding_cents.to_integral_value():
-        raise ConfigError("costs.holding_per_unit_per_day must be a whole number of cents "
-                          f"(at most two decimals), got {holding!r}")
     return CostSettings(
-        holding_per_unit_per_day_cents=int(holding_cents),
-        fixed_per_product_order_cents=to_cents(str(fixed)),
+        holding_per_unit_per_day_cents=_whole_cents(table, "holding_per_unit_per_day"),
+        fixed_per_product_order_cents=_whole_cents(table, "fixed_per_product_order"),
     )
 
 
