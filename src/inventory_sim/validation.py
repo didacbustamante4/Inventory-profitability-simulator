@@ -211,9 +211,6 @@ def read_sales(path: Path, result: ValidationResult) -> set[tuple[date, str]]:
 def check_completeness(result: ValidationResult, seen_pairs: set[tuple[date, str]],
                        sales_path: Path) -> None:
     """Record an issue for every product without the full consecutive date window."""
-    if not result.products:
-        return
-
     source = str(sales_path)
     dates_by_product: dict[str, set[date]] = {pid: set() for pid in result.products}
     for sale_date, product_id in seen_pairs:
