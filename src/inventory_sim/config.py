@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import json
 import math
 import tomllib
@@ -9,13 +7,13 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from inventory_sim.money import to_cents
+from inventory_sim.models import MAX_UNITS
+from inventory_sim.money import MAX_MONEY_CENTS, to_cents
 
 EXTENSIONS = ("", "promotion")
 MAX_DAYS = 3650
-MAX_UNITS = 1_000_000
 MAX_SEED = 2**63 - 1
-MAX_COST_EUR = 1_000_000
+MAX_COST_EUR = MAX_MONEY_CENTS // 100
 MAX_DEMAND_MULTIPLIER = 100
 
 
@@ -147,12 +145,16 @@ def _is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def _non_empty_str(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
 def _int(table: dict[str, Any], where: str, key: str, minimum: int,
          maximum: int = MAX_UNITS) -> int:
     value = _value(table, where, key)
     if not _is_int(value) or value < minimum:
-        kind = "a positive" if minimum == 1 else "a non-negative"
-        raise ConfigError(f"{where}.{key} must be {kind} integer, got {value!r}")
+        raise ConfigError(f"{where}.{key} must be an integer of at least {minimum}, "
+                          f"got {value!r}")
     if value > maximum:
         raise ConfigError(f"{where}.{key} must be at most {maximum}, got {value!r}")
     return value
@@ -167,7 +169,7 @@ def _number(table: dict[str, Any], where: str, key: str) -> float:
 
 def _string(table: dict[str, Any], where: str, key: str) -> str:
     value = _value(table, where, key)
-    if not isinstance(value, str) or not value.strip():
+    if not _non_empty_str(value):
         raise ConfigError(f"{where}.{key} must be a non-empty string, got {value!r}")
     return value
 
@@ -227,10 +229,6 @@ def _policies(fixed_quantity: dict[str, Any], order_up_to: dict[str, Any]) -> Po
         order_up_to_threshold=up_to_threshold,
         order_up_to_target=target,
     )
-
-
-def _non_empty_str(value: Any) -> bool:
-    return isinstance(value, str) and bool(value.strip())
 
 
 def _validate_promotion(table: dict[str, Any], days: int) -> None:

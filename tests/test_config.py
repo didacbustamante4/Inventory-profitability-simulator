@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import json
 from pathlib import Path
 
@@ -85,7 +83,7 @@ def test_fixed_order_cost_rounds_half_up_to_integer_cents(repo, tmp_path, value,
 
 
 def test_supplied_invalid_config_is_rejected(repo):
-    with pytest.raises(ConfigError, match=r"simulation\.days must be a positive integer, got 0"):
+    with pytest.raises(ConfigError, match=r"simulation\.days must be an integer of at least 1, got 0"):
         load_config(repo / "validation" / "invalid_config.toml")
 
 
@@ -121,11 +119,11 @@ REJECTED = [
     ("core", '"../data/products.csv"', '" "', r"files\.products must be a non-empty string"),
     ("core", '"../data/products.csv"', "3", r"files\.products must be a non-empty string"),
     ("core", '"../working/inventory.sqlite"', r'"inv\u0000.sqlite"', "contains a NUL character"),
-    ("core", "days = 60", "days = 0", r"simulation\.days must be a positive integer, got 0"),
-    ("core", "days = 60", "days = true", r"simulation\.days must be a positive integer"),
-    ("core", "days = 60", "days = 60.0", r"simulation\.days must be a positive integer"),
+    ("core", "days = 60", "days = 0", r"simulation\.days must be an integer of at least 1, got 0"),
+    ("core", "days = 60", "days = true", r"simulation\.days must be an integer of at least 1"),
+    ("core", "days = 60", "days = 60.0", r"simulation\.days must be an integer of at least 1"),
     ("core", "days = 60", "days = 3651", r"simulation\.days must be at most 3650"),
-    ("core", "seed = 2026", "seed = -1", r"simulation\.seed must be a non-negative integer"),
+    ("core", "seed = 2026", "seed = -1", r"simulation\.seed must be an integer of at least 0"),
     ("core", "seed = 2026", f"seed = {2**63}", r"simulation\.seed must be at most"),
     ("core", '"poisson"', '"normal"', r"demand\.model must be one of 'poisson', got 'normal'"),
     ("core", '"historical_daily_mean"', '"guess"', r"demand\.mean_source must be one of"),
@@ -136,9 +134,9 @@ REJECTED = [
     ("core", "order = 1.00", "order = -1", r"fixed_per_product_order must be non-negative"),
     ("core", "order = 1.00", "order = 1000001", r"fixed_per_product_order must be at most"),
     ("core", FIXED, "threshold = -1\nquantity = 40",
-     r"policies\.fixed_quantity\.threshold must be a non-negative integer"),
+     r"policies\.fixed_quantity\.threshold must be an integer of at least 0"),
     ("core", FIXED, "threshold = 20\nquantity = 0",
-     r"policies\.fixed_quantity\.quantity must be a positive integer"),
+     r"policies\.fixed_quantity\.quantity must be an integer of at least 1"),
     ("core", FIXED, "threshold = 20\nquantity = 1000001",
      r"policies\.fixed_quantity\.quantity must be at most 1000000"),
     ("core", UP_TO, "threshold = 20\ntarget = 19",
@@ -149,7 +147,7 @@ REJECTED = [
     ("promotion", IDS, 'product_ids = "P001"', r"product_ids must be a list of non-empty str"),
     ("promotion", IDS, 'product_ids = ["P001", 2]', r"product_ids must be a list of non-empty"),
     ("promotion", IDS, 'product_ids = ["P001", "P001"]', r"must not contain duplicates"),
-    ("promotion", "start_day = 15", "start_day = 0", r"start_day must be a positive integer"),
+    ("promotion", "start_day = 15", "start_day = 0", r"start_day must be an integer of at least 1"),
     ("promotion", "end_day = 30", "end_day = 14",
      r"end_day must be between start_day \(15\) and simulation\.days \(60\), got 14"),
     ("promotion", "end_day = 30", "end_day = 61", r"end_day must be between start_day"),
