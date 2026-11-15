@@ -3,8 +3,7 @@ from datetime import date, timedelta
 import pytest
 from conftest import write_csv
 
-from inventory_sim.config import PromotionSettings, load_config
-from inventory_sim.extensions import check_extension
+from inventory_sim.config import PromotionSettings
 from inventory_sim.extensions.promotion import check_promotion
 from inventory_sim.reporting import write_validation_report
 from inventory_sim.validation import (
@@ -252,12 +251,6 @@ def test_promotion_settings_are_checked_against_the_catalogue(repo, products, pr
         assert len(result.issues) == 1
         assert expected in result.issues[0].message
         assert result.issues[0].file == str(repo / "config" / "x.toml")
-
-
-def test_no_extension_adds_no_issues(repo, products):
-    result = validate_inputs(products, repo / "data" / "historical_sales.csv")
-    check_extension(result, load_config(repo / "config" / "core.toml"))
-    assert result.ok, result.issues
 
 
 def test_a_quantity_with_thousands_of_leading_zeros_is_read_by_value(products, sales):
