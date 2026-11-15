@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import numpy as np
 
 from inventory_sim.money import discounted_cents
