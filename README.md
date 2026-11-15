@@ -75,7 +75,7 @@ validation/    intentionally invalid inputs (see validation/README.txt)
 docs/          sample-files README from the course
 src/inventory_sim/
   config.py      Phase 1  load + validate TOML
-  validation.py  Phase 2  CSV checks, validation_report.txt
+  validation.py  Phase 2  CSV checks
   money.py       Shared   cents conversion, rounding and formatting
   models.py      Shared   Product and SaleRecord records
   database.py    Phase 3  SQLite connection, imports, saved runs (schema.sql)
@@ -84,7 +84,7 @@ src/inventory_sim/
   policies.py    Phase 5  base policy + FixedQuantity + OrderUpTo
   engine.py      Phase 6  daily simulation loop
   metrics.py     Phase 7  financial / operational measures
-  reporting.py   Output   CSVs and report.txt
+  reporting.py   Output   CSVs, report.txt, validation_report.txt
   extensions/    promotion experiment (the chosen extension)
   cli.py         command-line entry point
 tests/         pytest tests
