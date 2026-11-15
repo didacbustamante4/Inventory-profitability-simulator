@@ -23,6 +23,8 @@ class ConfigError(ValueError):
 
 @dataclass(frozen=True)
 class FilePaths:
+    """The input, database and output paths, already resolved."""
+
     products: Path
     historical_sales: Path
     database: Path
@@ -31,6 +33,8 @@ class FilePaths:
 
 @dataclass(frozen=True)
 class SimulationSettings:
+    """The simulation length, random seed and currency."""
+
     days: int
     seed: int
     currency: str = "EUR"
@@ -38,18 +42,24 @@ class SimulationSettings:
 
 @dataclass(frozen=True)
 class DemandSettings:
+    """How demand is generated."""
+
     model: str
     mean_source: str
 
 
 @dataclass(frozen=True)
 class CostSettings:
+    """The holding cost per unit per day and the fixed cost per order, in cents."""
+
     holding_per_unit_per_day_cents: int
     fixed_per_product_order_cents: int
 
 
 @dataclass(frozen=True)
 class PolicySettings:
+    """The parameters of the two replenishment policies."""
+
     fixed_quantity_threshold: int
     fixed_quantity_quantity: int
     order_up_to_threshold: int
@@ -69,6 +79,8 @@ class PromotionSettings:
 
 @dataclass(frozen=True)
 class Config:
+    """The validated configuration file."""
+
     source_path: Path
     files: FilePaths
     simulation: SimulationSettings
