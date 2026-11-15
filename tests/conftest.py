@@ -23,7 +23,6 @@ def write_csv(path: Path, rows, header) -> None:
 
 
 def historical_units(repo: Path) -> tuple[list[str], np.ndarray]:
-    """Ascending product ids and the shipped history as a (history_days, products) array."""
     result = validate_inputs(repo / "data" / "products.csv", repo / "data" / "historical_sales.csv")
     product_ids = sorted(result.products)
     dates = sorted({sale.sale_date for sale in result.sales})
@@ -35,7 +34,6 @@ def historical_units(repo: Path) -> tuple[list[str], np.ndarray]:
 
 @pytest.fixture
 def catalogue_and_means(repo):
-    """The shipped products sorted by id and their historical daily means."""
     result = validate_inputs(repo / "data" / "products.csv", repo / "data" / "historical_sales.csv")
     products = [result.products[product_id] for product_id in sorted(result.products)]
     _, units = historical_units(repo)

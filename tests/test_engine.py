@@ -77,3 +77,22 @@ def test_result_arrays_are_integers():
 def test_mismatched_shapes_are_rejected(initial, demand, policies):
     with pytest.raises(ValueError):
         simulate(initial, demand, policies)
+
+
+@pytest.mark.parametrize("policy", [FixedQuantityPolicy(20, 40), OrderUpToPolicy(20, 60)])
+def test_stock_is_conserved_and_never_negative(policy):
+    demand = np.random.default_rng(7).poisson(12, size=(30, 4))
+    r = simulate(np.array([30, 0, 10, 50]), demand, [policy] * 4)
+    assert np.array_equal(r.closing_stock, r.opening_stock + r.arrivals - r.units_sold)
+    assert np.array_equal(r.units_sold + r.lost_sales, r.demand)
+    for array in (r.opening_stock, r.arrivals, r.units_sold, r.lost_sales, r.closing_stock,
+                  r.order_quantity):
+        assert (array >= 0).all()
+
+
+@pytest.mark.parametrize("policy", [FixedQuantityPolicy(20, 40), OrderUpToPolicy(20, 60)])
+def test_orders_arrive_the_next_morning(policy):
+    demand = np.random.default_rng(8).poisson(12, size=(30, 4))
+    r = simulate(np.array([30, 0, 10, 50]), demand, [policy] * 4)
+    assert (r.arrivals[0] == 0).all()
+    assert np.array_equal(r.arrivals[1:], r.order_quantity[:-1])
