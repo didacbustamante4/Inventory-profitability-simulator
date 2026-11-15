@@ -1,6 +1,8 @@
 import os
+from collections.abc import Iterable
 from pathlib import Path
 
+from inventory_sim.models import DailyResultRow, ProductSalesRow, RunSummaryRow
 from inventory_sim.validation import ValidationResult
 
 VALIDATION_REPORT = "validation_report.txt"
@@ -50,18 +52,19 @@ def write_validation_report(result: ValidationResult, path: Path,
                 stream.write(f"- {location}: {item.message}\n")
 
 
-def write_historical_summary(path: Path, rows: list[tuple]) -> None:
+def write_historical_summary(path: Path, rows: Iterable[ProductSalesRow]) -> None:
     raise NotImplementedError("write_historical_summary")
 
 
-def write_daily_simulation(path: Path, rows: list[tuple]) -> None:
+def write_daily_simulation(path: Path, rows: Iterable[DailyResultRow]) -> None:
     raise NotImplementedError("write_daily_simulation")
 
 
-def write_policy_comparison(path: Path, rows: list[tuple]) -> None:
+def write_policy_comparison(path: Path, rows: Iterable[RunSummaryRow]) -> None:
     raise NotImplementedError("write_policy_comparison")
 
 
-def write_report(path: Path, *, comparison, recommendation: str, assumptions: list[str],
+def write_report(path: Path, *, comparison: Iterable[RunSummaryRow],
+                 recommendation: str, assumptions: list[str],
                  limitations: list[str]) -> None:
     raise NotImplementedError("write_report")
