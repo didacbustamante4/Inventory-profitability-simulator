@@ -207,7 +207,7 @@ Definitions, all money in integer cents:
 
 ## Output Files
 
-Importing the same files again does not duplicate anything: a product or a product-date record that already exists is updated with the values from the file, so the file wins over the stored record. Output files are replaced on every run. Each `simulate` adds new runs to the database, so the database keeps the runs of earlier executions. Every run has a `run_id`, empty in the CSV files only if the run was not stored. Money is written with two decimals and days start at 1.
+Importing the same files again does not duplicate anything: a product or a product-date record that already exists is updated with the values from the file, so the file wins over the stored record. An import also deletes stored sales that are not in the file, so the stored history always matches it; products are only updated, because earlier runs refer to them. `simulate` refuses to run (exit code 3) unless the stored products and sales equal the validated input files; run `import` again, or delete the database file if the catalogue changed. Output files are replaced on every run. Each `simulate` adds new runs to the database, so the database keeps the runs of earlier executions. Every run has a `run_id`, empty in the CSV files only if the run was not stored. Money is written with two decimals and days start at 1.
 
 | File | Columns |
 |---|---|
