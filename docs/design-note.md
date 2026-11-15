@@ -49,7 +49,7 @@ The engine receives a list of policies and calls `order_quantity(stock)` on each
 
 ## Money
 
-Every money amount is an integer number of cents. Text amounts are converted with `Decimal` and rounded half up, so `1.235` becomes `1.24` and no binary floating-point error can enter a total. The holding cost per unit per day must itself be a whole number of cents; a rate such as `0.015` is rejected instead of rounded, because rounding it would change the cost by a third. Only averages, such as mean daily demand and the fulfilment rate, are floating-point values.
+Every money amount is an integer number of cents. Text amounts are converted with `Decimal` and rounded half up, so `1.235` becomes `1.24` and no binary floating-point error can enter a total. The holding cost per unit per day and the fixed order cost must themselves be whole numbers of cents; a holding rate such as `0.015` is rejected instead of rounded, because rounding it would change the cost by a third. Only averages, such as mean daily demand and the fulfilment rate, are floating-point values.
 
 ## Database structure
 

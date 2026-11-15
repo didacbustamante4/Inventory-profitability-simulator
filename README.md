@@ -235,9 +235,9 @@ Both CSV files are UTF-8, comma-separated, with one header row. Extra columns ar
 | | `product_id` | must exist in `products.csv` |
 | | `units_sold` | integer from 0 to 1,000,000 |
 
-Money is stored as integer cents. An amount given with more than two decimals, in a CSV file or as the fixed order cost in the configuration, is rounded half up to the nearest cent (`1.235` becomes `1.24`) and no warning is raised. A price or purchase cost that rounds to zero cents is rejected.
+Money is stored as integer cents. An amount given with more than two decimals in a CSV file is rounded half up to the nearest cent (`1.235` becomes `1.24`) and no warning is raised. A price or purchase cost that rounds to zero cents is rejected.
 
-The holding cost per unit per day must be a whole number of cents, so at most two decimals. A rate such as `0.015` is rejected rather than rounded, because rounding it to `0.02` would raise the holding cost by a third. Every money amount, including holding cost and operating result, is therefore an exact whole number of cents. The currency must be `EUR`. Averages such as mean daily demand are floating-point values.
+The holding cost per unit per day and the fixed order cost in the configuration must be whole numbers of cents, so at most two decimals. A holding rate such as `0.015` is rejected rather than rounded, because rounding it to `0.02` would raise the holding cost by a third. Every money amount, including holding cost and operating result, is therefore an exact whole number of cents. The currency must be `EUR`. Averages such as mean daily demand are floating-point values.
 
 Every product needs one row per day over the same window of at least 30 consecutive days, including days with zero sales. Each product-date pair may appear once.
 
@@ -245,7 +245,7 @@ If any check fails, nothing is imported or simulated. `validation_report.txt` is
 
 ## Configuration Limits
 
-Keys that the program does not use are ignored, so a misspelled optional key such as `currency` has no effect. The configuration is rejected when a value is outside these limits, which keep runs small and every number within what SQLite can store.
+A key or table that the program does not know is rejected, so a misspelled key such as `curency` is reported instead of being ignored. A `[promotion]` table is checked whenever it is present, and used only when the promotion extension is selected. The configuration is also rejected when a value is outside these limits, which keep runs small and every number within what SQLite can store.
 
 | Setting | Limit |
 |---|---|
