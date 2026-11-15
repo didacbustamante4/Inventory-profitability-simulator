@@ -203,10 +203,9 @@ def read_sales(path: Path, result: ValidationResult) -> set[tuple[date, str]]:
     return seen_pairs
 
 
-def check_completeness(result: ValidationResult, seen_pairs: set[tuple[date, str]],
-                       sales_path: Path) -> None:
+def check_completeness(result: ValidationResult, seen_pairs: set[tuple[date, str]]) -> None:
     """Record an issue for every product without the full consecutive date window."""
-    source = str(sales_path)
+    source = str(result.sales_path)
     dates_by_product: dict[str, set[date]] = {pid: set() for pid in result.products}
     for sale_date, product_id in seen_pairs:
         if product_id in dates_by_product:
@@ -246,13 +245,11 @@ def check_completeness(result: ValidationResult, seen_pairs: set[tuple[date, str
 
 def validate_inputs(products_path: Path, sales_path: Path) -> ValidationResult:
     """Validate both input files; an invalid catalogue stops the checks before sales are read."""
-    result = ValidationResult(
-        products_path=Path(products_path), sales_path=Path(sales_path)
-    )
+    result = ValidationResult(products_path=products_path, sales_path=sales_path)
     read_products(products_path, result)
     if not result.ok:
         return result
     result.sales_checked = True
     seen_pairs = read_sales(sales_path, result)
-    check_completeness(result, seen_pairs, sales_path)
+    check_completeness(result, seen_pairs)
     return result
