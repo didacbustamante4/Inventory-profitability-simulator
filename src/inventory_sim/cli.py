@@ -11,7 +11,7 @@ from inventory_sim.config import Config, ConfigError, load_config
 from inventory_sim.database import (connect, import_products, import_sales, init_schema,
                                     save_daily_results, save_run)
 from inventory_sim.demand import estimate_daily_means
-from inventory_sim.extensions import check_extension
+from inventory_sim.extensions.promotion import check_promotion
 from inventory_sim.money import format_cents
 from inventory_sim.queries import (best_sellers, history_matrix, revenue_by_category,
                                    sales_matrix, simulation_run_summary, stored_products,
@@ -65,8 +65,8 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
 def check_inputs(config: Config) -> ValidationResult:
     """Validate the input CSVs and write validation_report.txt."""
     result = validate_inputs(config.files.products, config.files.historical_sales)
-    if result.sales_checked:
-        check_extension(result, config)
+    if result.sales_checked and config.promotion is not None:
+        check_promotion(result, config.source_path, config.promotion)
     report = config.files.output_directory / VALIDATION_REPORT
     write_validation_report(result, report, relative_to=config.source_path.parent)
     if result.ok:
