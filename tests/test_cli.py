@@ -191,3 +191,13 @@ def test_promotion_run_all_reports_both_scenarios(repo, tmp_path):
     config = write_config(repo, tmp_path, name="promotion")
     assert main(["--config", str(config), "run-all"]) == 0
     assert count_rows(tmp_path / "results" / "policy_comparison.csv") == 4 * 9 + 2
+
+
+def test_summary_prints_the_operating_result_of_saved_runs(repo, tmp_path, capsys):
+    config = write_config(repo, tmp_path)
+    assert main(["--config", str(config), "run-all"]) == 0
+    capsys.readouterr()
+    assert main(["--config", str(config), "summary"]) == 0
+    lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("run ")]
+    assert len(lines) == 2
+    assert all("operating result " in line for line in lines)

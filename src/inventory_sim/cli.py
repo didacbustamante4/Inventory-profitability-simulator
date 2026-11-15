@@ -112,7 +112,8 @@ def run_summary(config: Config, args: argparse.Namespace, inputs: ValidationResu
     for row in runs:
         print(f"run {row.run_id}: {row.scenario} {row.policy_name} seed {row.seed} "
               f"days {row.days} sold {row.units_sold} lost {row.lost_sales} "
-              f"revenue {format_cents(row.revenue_cents)}")
+              f"revenue {format_cents(row.revenue_cents)} "
+              f"operating result {format_cents(row.operating_result_cents)}")
 
 
 def save_runs(conn: sqlite3.Connection, config: Config, runs: list[ScenarioRun]) -> list[ScenarioRun]:
