@@ -71,3 +71,8 @@ def test_numpy_integers_are_stored_as_plain_ints():
     policy = OrderUpToPolicy(threshold=np.int64(20), target=np.int64(60))
     assert type(policy.threshold) is int and type(policy.target) is int
     assert type(FixedQuantityPolicy(np.int64(1), np.int64(2)).quantity) is int
+
+
+def test_params_describe_each_policy():
+    assert FixedQuantityPolicy(threshold=20, quantity=40).params == {"threshold": 20, "quantity": 40}
+    assert OrderUpToPolicy(threshold=20, target=60).params == {"threshold": 20, "target": 60}

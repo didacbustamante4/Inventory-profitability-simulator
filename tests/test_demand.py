@@ -3,18 +3,8 @@ import csv
 import numpy as np
 import pytest
 
+from conftest import historical_units
 from inventory_sim.demand import estimate_daily_means, generate_demand
-from inventory_sim.validation import validate_inputs
-
-
-def historical_units(repo) -> tuple[list[str], np.ndarray]:
-    result = validate_inputs(repo / "data" / "products.csv", repo / "data" / "historical_sales.csv")
-    product_ids = sorted(result.products)
-    dates = sorted({sale.sale_date for sale in result.sales})
-    units = np.zeros((len(dates), len(product_ids)), dtype=np.int64)
-    for sale in result.sales:
-        units[dates.index(sale.sale_date), product_ids.index(sale.product_id)] = sale.units_sold
-    return product_ids, units
 
 
 def test_means_match_the_supplied_historical_checks(repo):
