@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import argparse
 import sys
 from collections.abc import Sequence
@@ -57,6 +55,3 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"file error: {exc}", file=sys.stderr)
         return EXIT_FILE_ERROR
 
-
-if __name__ == "__main__":
-    raise SystemExit(main())

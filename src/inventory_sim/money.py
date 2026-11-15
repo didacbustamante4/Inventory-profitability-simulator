@@ -1,6 +1,7 @@
-from __future__ import annotations
-
 from decimal import ROUND_HALF_UP, Decimal
+
+
+MAX_MONEY_CENTS = 100_000_000
 
 
 def to_cents(text: str) -> int:
