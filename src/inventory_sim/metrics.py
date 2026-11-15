@@ -11,9 +11,9 @@ class Measures:
     revenue_cents: int
     cogs_cents: int
     gross_profit_cents: int
-    holding_cost_cents: float
+    holding_cost_cents: int
     ordering_cost_cents: int
-    operating_result_cents: float
+    operating_result_cents: int
     units_sold: int
     lost_sales: int
     fulfilment_rate: float | None
@@ -23,7 +23,7 @@ class Measures:
 
 
 def compute_measures(result: SimulationResult, products: list[Product],
-                     holding_per_unit_per_day_cents: float, fixed_per_order_cents: int,
+                     holding_per_unit_per_day_cents: int, fixed_per_order_cents: int,
                      daily_selling_price_cents: np.ndarray | None = None) -> dict[str, Measures]:
     """Measures keyed by product_id, plus SHOP_KEY for the whole shop.
 
