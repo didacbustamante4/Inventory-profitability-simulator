@@ -92,6 +92,8 @@ tests/         pytest tests
 working/, results/   created by the program (gitignored)
 sample_outputs/      the submitted outputs of core.toml and promotion.toml, copied from results/
 docs/design-note.md  architecture, inheritance, database structure, assumptions and limitations
+docs/ai-use-statement.md  how AI tools were used and one corrected example
+presentation.ipynb   the five-minute presentation, as a notebook that runs the application
 ```
 
 
@@ -162,7 +164,7 @@ docs/design-note.md  architecture, inheritance, database structure, assumptions 
 - [x] Wire `init-db`, `import`, `summary`, `simulate` and `run-all` into the command line
 
 ### Team split
-- [ ] Split the project by section and have each section committed from its owner's account, so the work is divided evenly across the team
+- [x] Split the project by section and have each section committed from its owner's account, so the work is divided evenly across the team
 
 
 
@@ -243,7 +245,7 @@ If any check fails, nothing is imported or simulated. `validation_report.txt` is
 
 ## Configuration Limits
 
-The configuration is rejected when a value is outside these limits, which keep runs small and every number within what SQLite can store.
+Keys that the program does not use are ignored, so a misspelled optional key such as `currency` has no effect. The configuration is rejected when a value is outside these limits, which keep runs small and every number within what SQLite can store.
 
 | Setting | Limit |
 |---|---|
@@ -295,12 +297,40 @@ The results go to `results/core` and `results/promotion`. To reproduce the submi
 | 3 | the database is not initialised or does not hold the input files' data; run `init-db` and `import` |
 | 4 | a file could not be read or written |
 
-Developed and tested with Python 3.12, NumPy 2.5.4 and pytest 9.2.0.
+Developed and tested with Python 3.12, NumPy 2.5.4 and pytest 9.2.0. The tests also pass on Python 3.11 with NumPy 2.4.6.
 
 
 ## Team Contributions
 
+The code was divided into six sections of similar size along the data flow. Each member is responsible for one section and reviewed the next one, so every section was read by two people. How AI tools were used is described in `docs/ai-use-statement.md`.
+
+| Member | Section responsible for | Files | Reviewed |
+|---|---|---|---|
+| taiki34 | Configuration | `config.py`, `config/*.toml`, `tests/test_config.py` | Input validation |
+| Francesco Serra | Input validation | `validation.py`, `validation/`, `tests/test_validation_*.py` | Database and SQL |
+| gabriele05pv | Database and SQL | `database.py`, `queries.py`, `schema.sql`, `models.py`, `tests/test_database.py`, `tests/test_queries.py` | Demand, policies and engine |
+| Lev | Demand, policies, engine and commands | `demand.py`, `policies.py`, `engine.py`, `money.py`, `cli.py` and their tests | Measures and promotion |
+| didacbustamante4 | Measures and promotion | `metrics.py`, `scenarios.py`, `extensions/promotion.py` and their tests | Reports |
+| Giada Monticelli | Reports and documents | `reporting.py`, `tests/test_reporting.py`, `docs/design-note.md`, `presentation.ipynb` | Configuration |
+
+What each member did in their section:
+
+- **taiki34** wrote the loading and checking of the TOML configuration, including the rejection of out-of-range values and of holding rates that are not whole cents, and tested it against edited copies of the shipped files.
+- **Francesco Serra** wrote the validation of the product and sales files and the validation report, and tested each invalid dataset in `validation/`.
+- **gabriele05pv** wrote the SQLite schema, the imports, the saved runs and the SQL summaries, and checked the historical summary against the supplied reference values.
+- **Lev** wrote the Poisson demand, the two replenishment policies, the daily simulation engine, the money rounding and the command line, and tested the engine against a hand-calculated example.
+- **didacbustamante4** wrote the financial measures, the scenario runner and the promotion demand and prices, and tested that the daily rows add up to the measures.
+- **Giada Monticelli** wrote the CSV outputs and the text report with its recommendation, the README, the design note and the presentation notebook.
+
+**Shared design decisions**
+
+- The promotion experiment as the extension.
+- Money as integer cents, with the holding rate required to be a whole number of cents.
+- One demand array per scenario, given to both policies.
+- On a repeated import the file wins over the stored record, and the simulation stops if the database does not match the input files.
+- An order placed on the final day is charged and reported as outstanding, separate from final stock.
+
 
 ## Project Status
 
-The application is complete. The only open item is the team split (see the checklist above).
+The application is complete.

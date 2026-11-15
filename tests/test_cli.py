@@ -196,3 +196,12 @@ def test_summary_prints_the_operating_result_of_saved_runs(repo, tmp_path, capsy
     lines = [line for line in capsys.readouterr().out.splitlines() if line.startswith("run ")]
     assert len(lines) == 2
     assert all("operating result " in line for line in lines)
+
+
+def test_simulate_rejects_sales_whose_dates_changed_since_the_import(repo, tmp_path, capsys):
+    config = write_config(repo, tmp_path)
+    assert main(["--config", str(config), "import"]) == 0
+    sales = tmp_path / "sales.csv"
+    sales.write_text(sales.read_text(encoding="utf-8").replace("2026-", "2025-"), encoding="utf-8")
+    assert main(["--config", str(config), "simulate"]) == 3
+    assert "does not match the input files" in capsys.readouterr().err
