@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 from inventory_sim.database import connect, init_schema
 
 

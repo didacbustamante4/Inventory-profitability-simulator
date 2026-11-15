@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import numpy as np
 import pytest
 
@@ -67,3 +65,9 @@ def test_non_integer_parameters_are_rejected(build):
 def test_numpy_integers_are_accepted():
     policy = OrderUpToPolicy(threshold=np.int64(20), target=np.int64(60))
     assert policy.order_quantity(np.int64(5)) == 55
+
+
+def test_numpy_integers_are_stored_as_plain_ints():
+    policy = OrderUpToPolicy(threshold=np.int64(20), target=np.int64(60))
+    assert type(policy.threshold) is int and type(policy.target) is int
+    assert type(FixedQuantityPolicy(np.int64(1), np.int64(2)).quantity) is int

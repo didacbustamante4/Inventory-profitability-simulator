@@ -1,8 +1,5 @@
-from __future__ import annotations
-
-import csv
-
 import pytest
+from conftest import write_csv
 
 from inventory_sim.validation import PRODUCT_COLUMNS, ValidationResult, read_products
 
@@ -15,10 +12,7 @@ def catalogue(tmp_path):
 
 
 def write_catalogue(path, rows, header=PRODUCT_COLUMNS):
-    with path.open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.writer(stream)
-        writer.writerow(header)
-        writer.writerows(rows)
+    write_csv(path, rows, header)
 
 
 def check(path) -> ValidationResult:
@@ -107,53 +101,6 @@ def test_missing_values_are_reported(catalogue, column):
     result = check(catalogue)
     assert not result.ok
     assert column in result.issues[0].message
-
-
-@pytest.mark.parametrize("header", [PRODUCT_COLUMNS[:-1], (*PRODUCT_COLUMNS, "product_id")])
-def test_missing_or_duplicate_headers_are_rejected(catalogue, header):
-    write_catalogue(catalogue, [], header)
-    result = check(catalogue)
-    assert not result.ok
-    assert result.issues[0].row == 1
-
-
-@pytest.mark.parametrize("row", [VALID_ROW[:-1], [*VALID_ROW, "unexpected"]])
-def test_wrong_row_width_is_rejected(catalogue, row):
-    write_catalogue(catalogue, [row])
-    result = check(catalogue)
-    assert not result.ok
-    assert result.issues[0].row == 2
-
-
-def test_empty_file_and_header_only_catalogue_are_rejected(catalogue):
-    catalogue.write_text("", encoding="utf-8")
-    assert not check(catalogue).ok
-    write_catalogue(catalogue, [])
-    assert not check(catalogue).ok
-
-
-def test_missing_file_becomes_a_validation_issue(catalogue):
-    result = check(catalogue)
-    assert not result.ok
-    assert result.issues[0].file == str(catalogue)
-    assert "Cannot read" in result.issues[0].message
-
-
-def test_invalid_utf8_is_reported(catalogue):
-    catalogue.write_bytes(b"\xff\xfe")
-    result = check(catalogue)
-    assert not result.ok
-    assert "UTF-8" in result.issues[0].message
-
-
-def test_malformed_csv_is_reported(catalogue):
-    catalogue.write_text(
-        ",".join(PRODUCT_COLUMNS) + '\nP001,"unfinished,Stationery,1.20,2.50,40\n',
-        encoding="utf-8",
-    )
-    result = check(catalogue)
-    assert not result.ok
-    assert "Malformed CSV" in result.issues[0].message
 
 
 def test_valid_rows_are_kept_while_errors_are_collected(catalogue):

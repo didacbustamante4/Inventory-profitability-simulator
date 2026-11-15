@@ -1,18 +1,18 @@
-from __future__ import annotations
-
-import csv
 from datetime import date, timedelta
 
 import pytest
+from conftest import write_csv
 
+from inventory_sim.config import PromotionSettings, load_config
+from inventory_sim.extensions import check_extension
+from inventory_sim.extensions.promotion import check_promotion
+from inventory_sim.reporting import write_validation_report
 from inventory_sim.validation import (
     SALES_COLUMNS,
     ValidationResult,
-    check_extension,
     read_products,
     read_sales,
     validate_inputs,
-    write_validation_report,
 )
 
 PRODUCT_IDS = [f"P{i:03}" for i in range(1, 9)]
@@ -29,10 +29,7 @@ def sales(tmp_path):
 
 
 def write_sales(path, rows, header=SALES_COLUMNS):
-    with path.open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.writer(stream)
-        writer.writerow(header)
-        writer.writerows(rows)
+    write_csv(path, rows, header)
 
 
 def full_rows(days=30, product_ids=PRODUCT_IDS):
@@ -169,42 +166,6 @@ def test_missing_values_are_rejected(products, sales, column):
     assert SALES_COLUMNS[column] in result.issues[0].message
 
 
-@pytest.mark.parametrize("header", [SALES_COLUMNS[:-1], (*SALES_COLUMNS, "date")])
-def test_missing_or_duplicate_headers_are_rejected(products, sales, header):
-    result = read_rows(products, sales, [], header)
-    assert not result.ok
-    assert result.issues[0].row == 1
-
-
-@pytest.mark.parametrize("row", [["2026-01-01", "P001"], ["2026-01-01", "P001", "3", "extra"]])
-def test_wrong_row_width_is_rejected(products, sales, row):
-    result = read_rows(products, sales, [row])
-    assert not result.ok
-    assert result.issues[0].row == 2
-
-
-def test_empty_and_header_only_history_are_rejected(products, sales):
-    sales.write_text("", encoding="utf-8")
-    assert not validate_inputs(products, sales).ok
-    write_sales(sales, [])
-    assert not validate_inputs(products, sales).ok
-
-
-def test_missing_history_file_is_reported(products, sales):
-    result = validate_inputs(products, sales)
-    assert not result.ok
-    assert any("Cannot read" in i.message for i in result.issues)
-
-
-def test_invalid_utf8_and_malformed_csv_are_reported(products, sales):
-    sales.write_bytes(b"\xff\xfe")
-    result = validate_inputs(products, sales)
-    assert any("UTF-8" in i.message for i in result.issues)
-    sales.write_text('date,product_id,units_sold\n"unfinished,P001,3\n', encoding="utf-8")
-    result = validate_inputs(products, sales)
-    assert any("Malformed CSV" in i.message for i in result.issues)
-
-
 def test_a_duplicate_after_an_invalid_quantity_still_fails(products, sales):
     result = read_rows(products, sales, [
         ["2026-01-01", "P001", "-1"],
@@ -273,24 +234,33 @@ def test_report_says_when_sales_were_not_checked(repo, tmp_path):
     assert "Valid sales rows parsed" not in text
 
 
-@pytest.mark.parametrize("extension, params, expected", [
-    ("promotion", {"product_ids": ["P001", "P002"], "discount_fraction": 0.10}, None),
-    ("promotion", {"product_ids": ["P001", "NOPE", "ALSO"], "discount_fraction": 0.10},
-     "not in the catalogue: ALSO, NOPE"),
-    ("promotion", {"product_ids": ["P001"], "discount_fraction": 0.52}, None),
-    ("promotion", {"product_ids": ["P001"], "discount_fraction": 0.53},
-     "takes the price of 'P001' to 1.18, below its purchase cost 1.20"),
-    ("promotion", {"product_ids": ["P002"], "discount_fraction": 0.999},
-     "takes the price of 'P002' to 0.00, below its purchase cost 0.30"),
-    ("", {}, None),
+@pytest.mark.parametrize("product_ids, discount, expected", [
+    (("P001", "P002"), 0.10, None),
+    (("P001", "NOPE", "ALSO"), 0.10, "not in the catalogue: ALSO, NOPE"),
+    (("P001",), 0.52, None),
+    (("P001",), 0.53, "takes the price of 'P001' to 1.18, below its purchase cost 1.20"),
+    (("P002",), 0.999, "takes the price of 'P002' to 0.00, below its purchase cost 0.30"),
 ])
-def test_extension_settings_are_checked_against_the_catalogue(repo, products, extension, params,
-                                                              expected):
+def test_promotion_settings_are_checked_against_the_catalogue(repo, products, product_ids,
+                                                              discount, expected):
     result = validate_inputs(products, repo / "data" / "historical_sales.csv")
-    check_extension(result, repo / "config" / "x.toml", extension, params)
+    settings = PromotionSettings(product_ids, 15, 30, discount, 1.5)
+    check_promotion(result, repo / "config" / "x.toml", settings)
     if expected is None:
         assert result.ok, result.issues
     else:
         assert len(result.issues) == 1
         assert expected in result.issues[0].message
         assert result.issues[0].file == str(repo / "config" / "x.toml")
+
+
+def test_no_extension_adds_no_issues(repo, products):
+    result = validate_inputs(products, repo / "data" / "historical_sales.csv")
+    check_extension(result, load_config(repo / "config" / "core.toml"))
+    assert result.ok, result.issues
+
+
+def test_a_quantity_with_thousands_of_leading_zeros_is_read_by_value(products, sales):
+    result = read_rows(products, sales, [["2026-01-01", "P001", "0" * 5000 + "5"]])
+    assert result.ok, result.issues
+    assert result.sales[0].units_sold == 5

@@ -75,7 +75,7 @@ validation/    intentionally invalid inputs (see validation/README.txt)
 docs/          sample-files README from the course
 src/inventory_sim/
   config.py      Phase 1  load + validate TOML
-  validation.py  Phase 2  CSV checks, validation_report.txt
+  validation.py  Phase 2  CSV checks
   money.py       Shared   cents conversion, rounding and formatting
   models.py      Shared   Product and SaleRecord records
   database.py    Phase 3  SQLite connection, imports, saved runs (schema.sql)
@@ -84,7 +84,7 @@ src/inventory_sim/
   policies.py    Phase 5  base policy + FixedQuantity + OrderUpTo
   engine.py      Phase 6  daily simulation loop
   metrics.py     Phase 7  financial / operational measures
-  reporting.py   Output   CSVs and report.txt
+  reporting.py   Output   CSVs, report.txt, validation_report.txt
   extensions/    promotion experiment (the chosen extension)
   cli.py         command-line entry point
 tests/         pytest tests
@@ -189,7 +189,7 @@ Both CSV files are UTF-8, comma-separated, with one header row. Extra columns ar
 
 Money is stored as integer cents. An amount given with more than two decimals, in a CSV file or as the fixed order cost in the configuration, is rounded half up to the nearest cent (`1.235` becomes `1.24`) and no warning is raised. A price or purchase cost that rounds to zero cents is rejected.
 
-The holding cost per unit per day is a rate, so it is kept exact and may be a fraction of a cent. Holding cost and operating result can therefore contain fractions of a cent. They are stored unrounded and rounded half up to the cent only when written to the output files. Averages such as mean daily demand are floating-point values.
+The holding cost per unit per day must be a whole number of cents, so at most two decimals. A rate such as `0.015` is rejected rather than rounded, because rounding it to `0.02` would raise the holding cost by a third. Every money amount, including holding cost and operating result, is therefore an exact whole number of cents. The currency must be `EUR`. Averages such as mean daily demand are floating-point values.
 
 Every product needs one row per day over the same window of at least 30 consecutive days, including days with zero sales. Each product-date pair may appear once.
 

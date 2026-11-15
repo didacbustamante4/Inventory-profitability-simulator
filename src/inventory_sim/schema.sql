@@ -1,5 +1,3 @@
-PRAGMA foreign_keys = ON;
-
 CREATE TABLE IF NOT EXISTS products (
     product_id          TEXT PRIMARY KEY,
     name                TEXT NOT NULL,
@@ -40,7 +38,7 @@ CREATE TABLE IF NOT EXISTS daily_results (
     order_quantity        INTEGER NOT NULL CHECK (order_quantity >= 0),
     revenue_cents         INTEGER NOT NULL,
     cogs_cents            INTEGER NOT NULL,
-    holding_cost_cents    REAL    NOT NULL,
+    holding_cost_cents    INTEGER NOT NULL,
     ordering_cost_cents   INTEGER NOT NULL,
     PRIMARY KEY (run_id, day, product_id)
 );

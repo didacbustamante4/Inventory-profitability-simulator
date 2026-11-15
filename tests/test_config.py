@@ -1,11 +1,9 @@
-from __future__ import annotations
-
 import json
 from pathlib import Path
 
 import pytest
 
-from inventory_sim.config import ConfigError, load_config
+from inventory_sim.config import ConfigError, PromotionSettings, load_config
 
 
 def write_config(repo, tmp_path, name="core", *edits) -> Path:
@@ -29,22 +27,20 @@ def test_core_config_loads(repo):
     assert config.simulation.currency == "EUR"
     assert (config.demand.model, config.demand.mean_source) == ("poisson",
                                                                 "historical_daily_mean")
-    assert config.costs.holding_per_unit_per_day_cents == 2.0
+    assert config.costs.holding_per_unit_per_day_cents == 2
     assert config.costs.fixed_per_product_order_cents == 100
     assert config.policies.fixed_quantity_threshold == 20
     assert config.policies.fixed_quantity_quantity == 40
     assert config.policies.order_up_to_threshold == 20
     assert config.policies.order_up_to_target == 60
     assert config.extension == ""
-    assert config.extension_params == {}
+    assert config.promotion is None
 
 
 def test_promotion_config_loads(repo):
     config = load_config(repo / "config" / "promotion.toml")
     assert config.extension == "promotion"
-    assert config.extension_params == {"product_ids": ["P001", "P002"], "start_day": 15,
-                                       "end_day": 30, "discount_fraction": 0.10,
-                                       "demand_multiplier": 1.50}
+    assert config.promotion == PromotionSettings(("P001", "P002"), 15, 30, 0.10, 1.50)
 
 
 def test_paths_resolve_against_the_toml_directory_not_the_working_directory(repo, tmp_path,
@@ -68,11 +64,26 @@ def test_currency_defaults_to_eur_and_unknown_keys_are_tolerated(repo, tmp_path)
     assert load_config(path).simulation.currency == "EUR"
 
 
-@pytest.mark.parametrize("value, cents", [("0.02", 2.0), ("0.1", 10.0), ("0.015", 1.5), ("0", 0.0)])
-def test_holding_rate_converts_to_exact_and_possibly_fractional_cents(repo, tmp_path, value,
-                                                                      cents):
+@pytest.mark.parametrize("value, cents", [("0.02", 2), ("0.1", 10), ("0.29", 29), ("3", 300),
+                                          ("0", 0)])
+def test_holding_rate_converts_to_integer_cents(repo, tmp_path, value, cents):
     path = write_config(repo, tmp_path, "core", ("per_day = 0.02", f"per_day = {value}"))
-    assert load_config(path).costs.holding_per_unit_per_day_cents == cents
+    result = load_config(path).costs.holding_per_unit_per_day_cents
+    assert result == cents
+    assert isinstance(result, int)
+
+
+@pytest.mark.parametrize("value", ["0.015", "0.007", "0.0001"])
+def test_holding_rate_with_a_fraction_of_a_cent_is_rejected(repo, tmp_path, value):
+    path = write_config(repo, tmp_path, "core", ("per_day = 0.02", f"per_day = {value}"))
+    with pytest.raises(ConfigError, match="holding_per_unit_per_day must be a whole number"):
+        load_config(path)
+
+
+def test_currency_other_than_eur_is_rejected(repo, tmp_path):
+    path = write_config(repo, tmp_path, "core", ('currency = "EUR"', 'currency = "USD"'))
+    with pytest.raises(ConfigError, match="simulation.currency must be one of 'EUR'"):
+        load_config(path)
 
 
 @pytest.mark.parametrize("value, cents", [("0.29", 29), ("2", 200), ("0", 0), ("1.005", 101),
@@ -85,7 +96,7 @@ def test_fixed_order_cost_rounds_half_up_to_integer_cents(repo, tmp_path, value,
 
 
 def test_supplied_invalid_config_is_rejected(repo):
-    with pytest.raises(ConfigError, match=r"simulation\.days must be a positive integer, got 0"):
+    with pytest.raises(ConfigError, match=r"simulation\.days must be an integer of at least 1, got 0"):
         load_config(repo / "validation" / "invalid_config.toml")
 
 
@@ -121,11 +132,11 @@ REJECTED = [
     ("core", '"../data/products.csv"', '" "', r"files\.products must be a non-empty string"),
     ("core", '"../data/products.csv"', "3", r"files\.products must be a non-empty string"),
     ("core", '"../working/inventory.sqlite"', r'"inv\u0000.sqlite"', "contains a NUL character"),
-    ("core", "days = 60", "days = 0", r"simulation\.days must be a positive integer, got 0"),
-    ("core", "days = 60", "days = true", r"simulation\.days must be a positive integer"),
-    ("core", "days = 60", "days = 60.0", r"simulation\.days must be a positive integer"),
+    ("core", "days = 60", "days = 0", r"simulation\.days must be an integer of at least 1, got 0"),
+    ("core", "days = 60", "days = true", r"simulation\.days must be an integer of at least 1"),
+    ("core", "days = 60", "days = 60.0", r"simulation\.days must be an integer of at least 1"),
     ("core", "days = 60", "days = 3651", r"simulation\.days must be at most 3650"),
-    ("core", "seed = 2026", "seed = -1", r"simulation\.seed must be a non-negative integer"),
+    ("core", "seed = 2026", "seed = -1", r"simulation\.seed must be an integer of at least 0"),
     ("core", "seed = 2026", f"seed = {2**63}", r"simulation\.seed must be at most"),
     ("core", '"poisson"', '"normal"', r"demand\.model must be one of 'poisson', got 'normal'"),
     ("core", '"historical_daily_mean"', '"guess"', r"demand\.mean_source must be one of"),
@@ -136,9 +147,9 @@ REJECTED = [
     ("core", "order = 1.00", "order = -1", r"fixed_per_product_order must be non-negative"),
     ("core", "order = 1.00", "order = 1000001", r"fixed_per_product_order must be at most"),
     ("core", FIXED, "threshold = -1\nquantity = 40",
-     r"policies\.fixed_quantity\.threshold must be a non-negative integer"),
+     r"policies\.fixed_quantity\.threshold must be an integer of at least 0"),
     ("core", FIXED, "threshold = 20\nquantity = 0",
-     r"policies\.fixed_quantity\.quantity must be a positive integer"),
+     r"policies\.fixed_quantity\.quantity must be an integer of at least 1"),
     ("core", FIXED, "threshold = 20\nquantity = 1000001",
      r"policies\.fixed_quantity\.quantity must be at most 1000000"),
     ("core", UP_TO, "threshold = 20\ntarget = 19",
@@ -149,7 +160,7 @@ REJECTED = [
     ("promotion", IDS, 'product_ids = "P001"', r"product_ids must be a list of non-empty str"),
     ("promotion", IDS, 'product_ids = ["P001", 2]', r"product_ids must be a list of non-empty"),
     ("promotion", IDS, 'product_ids = ["P001", "P001"]', r"must not contain duplicates"),
-    ("promotion", "start_day = 15", "start_day = 0", r"start_day must be a positive integer"),
+    ("promotion", "start_day = 15", "start_day = 0", r"start_day must be an integer of at least 1"),
     ("promotion", "end_day = 30", "end_day = 14",
      r"end_day must be between start_day \(15\) and simulation\.days \(60\), got 14"),
     ("promotion", "end_day = 30", "end_day = 61", r"end_day must be between start_day"),
@@ -198,7 +209,7 @@ def test_extension_table_is_ignored_when_no_extension_is_selected(repo, tmp_path
                         ("start_day = 15", "start_day = -5"))
     config = load_config(path)
     assert config.extension == ""
-    assert config.extension_params == {}
+    assert config.promotion is None
 
 
 def test_to_json_records_the_effective_configuration(repo):
@@ -207,5 +218,5 @@ def test_to_json_records_the_effective_configuration(repo):
     assert recorded["simulation"] == {"days": 60, "seed": 2026, "currency": "EUR"}
     assert recorded["costs"]["fixed_per_product_order_cents"] == 100
     assert recorded["extension"] == "promotion"
-    assert recorded["extension_params"]["product_ids"] == ["P001", "P002"]
+    assert recorded["promotion"]["product_ids"] == ["P001", "P002"]
     assert recorded["files"]["products"] == str(config.files.products)

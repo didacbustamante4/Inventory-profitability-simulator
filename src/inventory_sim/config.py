@@ -1,21 +1,19 @@
-from __future__ import annotations
-
 import json
 import math
 import tomllib
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from inventory_sim.money import to_cents
+from inventory_sim.models import MAX_UNITS
+from inventory_sim.money import MAX_MONEY_CENTS, to_cents
 
 EXTENSIONS = ("", "promotion")
 MAX_DAYS = 3650
-MAX_UNITS = 1_000_000
 MAX_SEED = 2**63 - 1
-MAX_COST_EUR = 1_000_000
+MAX_COST_EUR = MAX_MONEY_CENTS // 100
 MAX_DEMAND_MULTIPLIER = 100
 
 
@@ -46,7 +44,7 @@ class DemandSettings:
 
 @dataclass(frozen=True)
 class CostSettings:
-    holding_per_unit_per_day_cents: float
+    holding_per_unit_per_day_cents: int
     fixed_per_product_order_cents: int
 
 
@@ -59,6 +57,17 @@ class PolicySettings:
 
 
 @dataclass(frozen=True)
+class PromotionSettings:
+    """The [promotion] table, already validated against the simulation length."""
+
+    product_ids: tuple[str, ...]
+    start_day: int
+    end_day: int
+    discount_fraction: float
+    demand_multiplier: float
+
+
+@dataclass(frozen=True)
 class Config:
     source_path: Path
     files: FilePaths
@@ -67,7 +76,7 @@ class Config:
     costs: CostSettings
     policies: PolicySettings
     extension: str
-    extension_params: dict = field(default_factory=dict)
+    promotion: PromotionSettings | None = None
 
     def to_json(self) -> str:
         """The effective configuration as JSON text, to be stored with each simulation run."""
@@ -87,9 +96,7 @@ def load_config(path: str | Path) -> Config:
     order_up_to = _table(data, "policies.order_up_to")
     days = _int(simulation, "simulation", "days", 1, MAX_DAYS)
     extension = _choice(_table(data, "extension"), "extension", "selected", EXTENSIONS)
-    params = dict(_table(data, extension)) if extension else {}
-    if extension == "promotion":
-        _validate_promotion(params, days)
+    promotion = _promotion(_table(data, "promotion"), days) if extension == "promotion" else None
     return Config(
         source_path=source,
         files=FilePaths(
@@ -101,7 +108,7 @@ def load_config(path: str | Path) -> Config:
         simulation=SimulationSettings(
             days=days,
             seed=_int(simulation, "simulation", "seed", 0, MAX_SEED),
-            currency=_string(simulation, "simulation", "currency")
+            currency=_choice(simulation, "simulation", "currency", ("EUR",))
             if "currency" in simulation else "EUR",
         ),
         demand=DemandSettings(
@@ -111,7 +118,7 @@ def load_config(path: str | Path) -> Config:
         costs=_costs(costs),
         policies=_policies(fixed_quantity, order_up_to),
         extension=extension,
-        extension_params=params,
+        promotion=promotion,
     )
 
 
@@ -147,12 +154,16 @@ def _is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def _non_empty_str(value: Any) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
 def _int(table: dict[str, Any], where: str, key: str, minimum: int,
          maximum: int = MAX_UNITS) -> int:
     value = _value(table, where, key)
     if not _is_int(value) or value < minimum:
-        kind = "a positive" if minimum == 1 else "a non-negative"
-        raise ConfigError(f"{where}.{key} must be {kind} integer, got {value!r}")
+        raise ConfigError(f"{where}.{key} must be an integer of at least {minimum}, "
+                          f"got {value!r}")
     if value > maximum:
         raise ConfigError(f"{where}.{key} must be at most {maximum}, got {value!r}")
     return value
@@ -167,7 +178,7 @@ def _number(table: dict[str, Any], where: str, key: str) -> float:
 
 def _string(table: dict[str, Any], where: str, key: str) -> str:
     value = _value(table, where, key)
-    if not isinstance(value, str) or not value.strip():
+    if not _non_empty_str(value):
         raise ConfigError(f"{where}.{key} must be a non-empty string, got {value!r}")
     return value
 
@@ -196,7 +207,7 @@ def _list(table: dict[str, Any], where: str, key: str, check: Callable[[Any], bo
     return value
 
 
-def _non_negative(table: dict[str, Any], where: str, key: str) -> float:
+def _cost(table: dict[str, Any], where: str, key: str) -> float:
     value = _number(table, where, key)
     if value < 0:
         raise ConfigError(f"{where}.{key} must be non-negative, got {value!r}")
@@ -206,10 +217,16 @@ def _non_negative(table: dict[str, Any], where: str, key: str) -> float:
 
 
 def _costs(table: dict[str, Any]) -> CostSettings:
-    holding = _non_negative(table, "costs", "holding_per_unit_per_day")
-    fixed = _non_negative(table, "costs", "fixed_per_product_order")
+    holding = _cost(table, "costs", "holding_per_unit_per_day")
+    fixed = _cost(table, "costs", "fixed_per_product_order")
+    # A rate with a fraction of a cent is rejected, not rounded: rounding 0.015 to 0.02
+    # would silently raise the holding cost by a third.
+    holding_cents = Decimal(str(holding)) * 100
+    if holding_cents != holding_cents.to_integral_value():
+        raise ConfigError("costs.holding_per_unit_per_day must be a whole number of cents "
+                          f"(at most two decimals), got {holding!r}")
     return CostSettings(
-        holding_per_unit_per_day_cents=float(Decimal(str(holding)) * 100),
+        holding_per_unit_per_day_cents=int(holding_cents),
         fixed_per_product_order_cents=to_cents(str(fixed)),
     )
 
@@ -229,12 +246,8 @@ def _policies(fixed_quantity: dict[str, Any], order_up_to: dict[str, Any]) -> Po
     )
 
 
-def _non_empty_str(value: Any) -> bool:
-    return isinstance(value, str) and bool(value.strip())
-
-
-def _validate_promotion(table: dict[str, Any], days: int) -> None:
-    _list(table, "promotion", "product_ids", _non_empty_str, "non-empty strings")
+def _promotion(table: dict[str, Any], days: int) -> PromotionSettings:
+    product_ids = _list(table, "promotion", "product_ids", _non_empty_str, "non-empty strings")
     start = _int(table, "promotion", "start_day", 1)
     end = _int(table, "promotion", "end_day", 1)
     if end < start or end > days:
@@ -248,6 +261,7 @@ def _validate_promotion(table: dict[str, Any], days: int) -> None:
     if not 0 < multiplier <= MAX_DEMAND_MULTIPLIER:
         raise ConfigError(f"promotion.demand_multiplier must be greater than 0 and at most "
                           f"{MAX_DEMAND_MULTIPLIER}, got {multiplier!r}")
+    return PromotionSettings(tuple(product_ids), start, end, discount, multiplier)
 
 
 def resolve_path(base_dir: Path, value: str) -> Path:

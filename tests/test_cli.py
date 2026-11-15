@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import shutil
 
 import pytest
@@ -95,3 +93,9 @@ def test_promotion_discount_below_purchase_cost_fails_validation(repo, tmp_path)
     report = (tmp_path / "results" / "validation_report.txt").read_text(encoding="utf-8")
     assert "takes the price of 'P001' to 0.75, below its purchase cost 1.20" in report
     assert "takes the price of 'P002' to 0.24, below its purchase cost 0.30" in report
+
+
+def test_invalid_configuration_exits_with_a_configuration_error(repo, capsys):
+    invalid = repo / "validation" / "invalid_config.toml"
+    assert main(["--config", str(invalid), "run-all"]) == 2
+    assert "configuration error" in capsys.readouterr().err

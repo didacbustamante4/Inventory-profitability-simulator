@@ -1,11 +1,11 @@
-from __future__ import annotations
-
 import argparse
 import sys
 from collections.abc import Sequence
 
 from inventory_sim.config import Config, ConfigError, load_config
-from inventory_sim.validation import check_extension, validate_inputs, write_validation_report
+from inventory_sim.extensions import check_extension
+from inventory_sim.reporting import VALIDATION_REPORT, write_validation_report
+from inventory_sim.validation import validate_inputs
 
 COMMANDS = ("validate", "init-db", "import", "summary", "simulate", "run-all")
 VALIDATED_COMMANDS = ("validate", "import", "simulate", "run-all")
@@ -27,8 +27,8 @@ def check_inputs(config: Config) -> bool:
     """Validate the input CSVs, write validation_report.txt and return whether they passed."""
     result = validate_inputs(config.files.products, config.files.historical_sales)
     if result.sales_checked:
-        check_extension(result, config.source_path, config.extension, config.extension_params)
-    report = config.files.output_directory / "validation_report.txt"
+        check_extension(result, config)
+    report = config.files.output_directory / VALIDATION_REPORT
     write_validation_report(result, report, relative_to=config.source_path.parent)
     if result.ok:
         print(f"validation passed, see {report}")
@@ -57,6 +57,3 @@ def main(argv: Sequence[str] | None = None) -> int:
         print(f"file error: {exc}", file=sys.stderr)
         return EXIT_FILE_ERROR
 
-
-if __name__ == "__main__":
-    raise SystemExit(main())

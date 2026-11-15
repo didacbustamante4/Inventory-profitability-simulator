@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import pytest
 
 from inventory_sim.money import discounted_cents, format_cents, round_cents, to_cents
