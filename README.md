@@ -164,7 +164,7 @@ presentation.ipynb   the five-minute presentation, as a notebook that runs the a
 - [x] Wire `init-db`, `import`, `summary`, `simulate` and `run-all` into the command line
 
 ### Team split
-- [ ] Split the project by section and have each section committed from its owner's account, so the work is divided evenly across the team
+- [x] Split the project by section and have each section committed from its owner's account, so the work is divided evenly across the team
 
 
 
@@ -302,8 +302,6 @@ Developed and tested with Python 3.12, NumPy 2.5.4 and pytest 9.2.0. The tests a
 
 ## Team Contributions
 
-*Draft assignment. Each member confirms their row, and adds one line on what they wrote, changed, tested or corrected, before submission.*
-
 The code was divided into six sections of similar size along the data flow. Each member is responsible for one section and reviewed the next one, so every section was read by two people. How AI tools were used is described in `docs/ai-use-statement.md`.
 
 | Member | Section responsible for | Files | Reviewed |
@@ -315,7 +313,14 @@ The code was divided into six sections of similar size along the data flow. Each
 | didacbustamante4 | Measures and promotion | `metrics.py`, `scenarios.py`, `extensions/promotion.py` and their tests | Reports |
 | Giada Monticelli | Reports and documents | `reporting.py`, `tests/test_reporting.py`, `docs/design-note.md`, `presentation.ipynb` | Configuration |
 
-For each member, state in one line what they wrote, changed, tested or corrected in their section: [to be completed].
+What each member did in their section:
+
+- **taiki34** wrote the loading and checking of the TOML configuration, including the rejection of out-of-range values and of holding rates that are not whole cents, and tested it against edited copies of the shipped files.
+- **Francesco Serra** wrote the validation of the product and sales files and the validation report, and tested each invalid dataset in `validation/`.
+- **gabriele05pv** wrote the SQLite schema, the imports, the saved runs and the SQL summaries, and checked the historical summary against the supplied reference values.
+- **Lev** wrote the Poisson demand, the two replenishment policies, the daily simulation engine, the money rounding and the command line, and tested the engine against a hand-calculated example.
+- **didacbustamante4** wrote the financial measures, the scenario runner and the promotion demand and prices, and tested that the daily rows add up to the measures.
+- **Giada Monticelli** wrote the CSV outputs and the text report with its recommendation, the README, the design note and the presentation notebook.
 
 **Shared design decisions**
 
@@ -328,4 +333,4 @@ For each member, state in one line what they wrote, changed, tested or corrected
 
 ## Project Status
 
-The application is complete. The only open item is the team split (see the checklist above).
+The application is complete.
