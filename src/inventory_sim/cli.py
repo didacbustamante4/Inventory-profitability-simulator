@@ -27,7 +27,7 @@ def check_inputs(config: Config) -> bool:
     """Validate the input CSVs, write validation_report.txt and return whether they passed."""
     result = validate_inputs(config.files.products, config.files.historical_sales)
     if result.sales_checked:
-        check_extension(result, config.source_path, config.extension, config.extension_params)
+        check_extension(result, config)
     report = config.files.output_directory / VALIDATION_REPORT
     write_validation_report(result, report, relative_to=config.source_path.parent)
     if result.ok:
