@@ -41,7 +41,7 @@ class DailyResultRow(NamedTuple):
     order_quantity: int
     revenue_cents: int
     cogs_cents: int
-    holding_cost_cents: float
+    holding_cost_cents: int
     ordering_cost_cents: int
 
 
