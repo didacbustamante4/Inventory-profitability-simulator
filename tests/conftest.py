@@ -40,15 +40,3 @@ def catalogue_and_means(repo):
     products = [result.products[product_id] for product_id in sorted(result.products)]
     _, units = historical_units(repo)
     return products, estimate_daily_means(units)
-
-
-def phase3_ready() -> bool:
-    conn = sqlite3.connect(":memory:")
-    try:
-        init_schema(conn)
-        import_products(conn, [])
-    except NotImplementedError:
-        return False
-    finally:
-        conn.close()
-    return True

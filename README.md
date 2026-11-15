@@ -114,16 +114,16 @@ working/, results/   created by the program (gitignored)
 *We could propose to the professor the use of machine learning-based imputation methods to handle missing values.*
 ### Phase 3 - SQL and historical analysis 
 
-- [ ] Design tables for products, sales, simulations, and daily results
-- [ ] Define primary keys, foreign keys, and constraints
-- [ ] Create and initialize the SQLite database
-- [ ] Import validated data using parameterized queries and transactions
-- [ ] Handle repeated imports without duplicating records
-- [ ] Write SQL queries to calculate quantities sold and revenue per product
-- [ ] Write SQL queries to calculate revenue by category using JOINs
-- [ ] Write SQL queries to identify best-selling products within a date range
-- [ ] Write SQL queries to summarize saved simulations
-- [ ] Compare historical summaries with the results in the `checks/` folder
+- [x] Design tables for products, sales, simulations, and daily results
+- [x] Define primary keys, foreign keys, and constraints
+- [x] Create and initialize the SQLite database
+- [x] Import validated data using parameterized queries and transactions
+- [x] Handle repeated imports without duplicating records
+- [x] Write SQL queries to calculate quantities sold and revenue per product
+- [x] Write SQL queries to calculate revenue by category using JOINs
+- [x] Write SQL queries to identify best-selling products within a date range
+- [x] Write SQL queries to summarize saved simulations
+- [x] Compare historical summaries with the results in the `checks/` folder
 ### Phase 4 - Demand Generation - NumPy
 - [x] Calculate the average daily demand for each product using historical data
 - [x] Understand and apply the Poisson distribution
@@ -207,7 +207,7 @@ Definitions, all money in integer cents:
 
 ## Output Files
 
-Output files are replaced on every run. Each `simulate` adds new runs to the database, so the database keeps the runs of earlier executions. Every run has a `run_id`, empty in the CSV files only if the run was not stored. Money is written with two decimals and days start at 1.
+Importing the same files again does not duplicate anything: a product or a product-date record that already exists is updated with the values from the file, so the file wins over the stored record. Output files are replaced on every run. Each `simulate` adds new runs to the database, so the database keeps the runs of earlier executions. Every run has a `run_id`, empty in the CSV files only if the run was not stored. Money is written with two decimals and days start at 1.
 
 | File | Columns |
 |---|---|
@@ -283,7 +283,7 @@ The results go to `results/core` and `results/promotion`.
 | 0 | success |
 | 1 | invalid input data, see `validation_report.txt` |
 | 2 | invalid configuration |
-| 3 | command not implemented yet |
+| 3 | the database is not initialised or does not hold the input files' data; run `init-db` and `import` |
 | 4 | a file could not be read or written |
 
 Developed and tested with Python 3.12 and NumPy 2.5.4.

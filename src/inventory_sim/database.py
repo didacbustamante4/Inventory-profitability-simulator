@@ -29,21 +29,63 @@ def init_schema(conn: sqlite3.Connection) -> None:
 
 
 def import_products(conn: sqlite3.Connection, products: Iterable[Product]) -> int:
-    """Insert products, replacing rows with the same product_id, and return the rows stored."""
-    raise NotImplementedError("import_products")
+    """Insert products, updating rows with the same product_id, and return the rows stored."""
+    rows = [(p.product_id, p.name, p.category, p.purchase_cost_cents, p.selling_price_cents,
+             p.initial_stock) for p in products]
+    conn.executemany(
+        """
+        INSERT INTO products (product_id, name, category, purchase_cost_cents,
+                              selling_price_cents, initial_stock)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT (product_id) DO UPDATE SET
+            name = excluded.name,
+            category = excluded.category,
+            purchase_cost_cents = excluded.purchase_cost_cents,
+            selling_price_cents = excluded.selling_price_cents,
+            initial_stock = excluded.initial_stock
+        """,
+        rows,
+    )
+    return len(rows)
 
 
 def import_sales(conn: sqlite3.Connection, sales: Iterable[SaleRecord]) -> int:
-    """Insert sales, replacing rows with the same date and product, and return the rows stored."""
-    raise NotImplementedError("import_sales")
+    """Insert sales, updating rows with the same date and product, and return the rows stored."""
+    rows = [(s.sale_date.isoformat(), s.product_id, s.units_sold) for s in sales]
+    conn.executemany(
+        """
+        INSERT INTO historical_sales (sale_date, product_id, units_sold)
+        VALUES (?, ?, ?)
+        ON CONFLICT (sale_date, product_id) DO UPDATE SET units_sold = excluded.units_sold
+        """,
+        rows,
+    )
+    return len(rows)
 
 
 def save_run(conn: sqlite3.Connection, *, scenario: str, policy_name: str, policy_params: str,
              seed: int, days: int, config_json: str) -> int:
     """Insert a simulation_runs row and return its run_id."""
-    raise NotImplementedError("save_run")
+    cursor = conn.execute(
+        """
+        INSERT INTO simulation_runs (created_at, scenario, policy_name, policy_params, seed,
+                                     days, config_json)
+        VALUES (datetime('now'), ?, ?, ?, ?, ?, ?)
+        """,
+        (scenario, policy_name, policy_params, seed, days, config_json),
+    )
+    return cursor.lastrowid
 
 
 def save_daily_results(conn: sqlite3.Connection, run_id: int, rows: Iterable[DailyResultRow]) -> None:
     """Insert the daily_results rows of one run."""
-    raise NotImplementedError("save_daily_results")
+    conn.executemany(
+        """
+        INSERT INTO daily_results (run_id, day, product_id, opening_stock, arrivals, demand,
+                                   units_sold, lost_sales, closing_stock, order_quantity,
+                                   revenue_cents, cogs_cents, holding_cost_cents,
+                                   ordering_cost_cents)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        [(run_id, *row) for row in rows],
+    )
