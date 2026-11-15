@@ -84,7 +84,6 @@ def _positive_money_cents(text: str, column: str) -> int:
 
 def _read_rows(path: Path, required: tuple[str, ...], result: ValidationResult,
                noun: str, empty_message: str) -> Iterator[tuple[int, dict[str, str]]]:
-    """Yield (line, stripped required values) for each well-formed row, recording issues."""
     reader = None
     issue = partial(result.add_issue, path)
     try:
@@ -167,11 +166,7 @@ def read_products(path: Path, result: ValidationResult) -> None:
 
 
 def read_sales(path: Path, result: ValidationResult) -> set[tuple[date, str]]:
-    """Parse historical_sales.csv into result.sales, recording any issues.
-
-    Returns every (date, product_id) pair seen, including rows rejected for other reasons,
-    which check_completeness needs.
-    """
+    """Parse historical_sales.csv into result.sales and return every (date, product_id) seen."""
     seen_pairs: set[tuple[date, str]] = set()
     issue = partial(result.add_issue, path)
     rows = _read_rows(path, SALES_COLUMNS, result, "sales history",
@@ -237,7 +232,6 @@ def check_completeness(result: ValidationResult, seen_pairs: set[tuple[date, str
         if len(present) == days:
             continue
 
-        # Keep the report readable even when a whole product history is missing.
         window = (start + timedelta(days=offset) for offset in range(days))
         missing = [day.isoformat() for day in window if day not in present]
         examples = missing[:5]
@@ -251,11 +245,7 @@ def check_completeness(result: ValidationResult, seen_pairs: set[tuple[date, str
 
 
 def validate_inputs(products_path: Path, sales_path: Path) -> ValidationResult:
-    """Validate inputs; callers may import or simulate only when result.ok is true.
-
-    An invalid catalogue stops the checks before sales are read, because product
-    references cannot be checked reliably against an invalid catalogue.
-    """
+    """Validate both input files; an invalid catalogue stops the checks before sales are read."""
     result = ValidationResult(
         products_path=Path(products_path), sales_path=Path(sales_path)
     )
