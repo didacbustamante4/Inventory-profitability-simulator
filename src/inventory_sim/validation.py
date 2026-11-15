@@ -39,6 +39,13 @@ class ValidationResult:
         self.issues.append(ValidationIssue(str(file), row, message))
 
 
+def parse_iso_date(text: str) -> date:
+    """Parse a strict YYYY-MM-DD date, raising ValueError for anything else."""
+    if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", text) is None:
+        raise ValueError(text)
+    return date.fromisoformat(text)
+
+
 def _shown(text: str) -> str:
     return repr(text if len(text) <= 30 else text[:30] + "...")
 
@@ -170,9 +177,7 @@ def read_sales(path: Path, result: ValidationResult) -> set[tuple[date, str]]:
 
         date_text = values["date"]
         try:
-            if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", date_text) is None:
-                raise ValueError
-            sale_date = date.fromisoformat(date_text)
+            sale_date = parse_iso_date(date_text)
         except ValueError:
             issue(line, f"date: {date_text!r} must be a valid YYYY-MM-DD date")
             continue
