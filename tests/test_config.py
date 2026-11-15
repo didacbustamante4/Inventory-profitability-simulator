@@ -27,7 +27,7 @@ def test_core_config_loads(repo):
     assert config.simulation.currency == "EUR"
     assert (config.demand.model, config.demand.mean_source) == ("poisson",
                                                                 "historical_daily_mean")
-    assert config.costs.holding_per_unit_per_day_cents == 2.0
+    assert config.costs.holding_per_unit_per_day_cents == 2
     assert config.costs.fixed_per_product_order_cents == 100
     assert config.policies.fixed_quantity_threshold == 20
     assert config.policies.fixed_quantity_quantity == 40
@@ -64,11 +64,26 @@ def test_currency_defaults_to_eur_and_unknown_keys_are_tolerated(repo, tmp_path)
     assert load_config(path).simulation.currency == "EUR"
 
 
-@pytest.mark.parametrize("value, cents", [("0.02", 2.0), ("0.1", 10.0), ("0.015", 1.5), ("0", 0.0)])
-def test_holding_rate_converts_to_exact_and_possibly_fractional_cents(repo, tmp_path, value,
-                                                                      cents):
+@pytest.mark.parametrize("value, cents", [("0.02", 2), ("0.1", 10), ("0.29", 29), ("3", 300),
+                                          ("0", 0)])
+def test_holding_rate_converts_to_integer_cents(repo, tmp_path, value, cents):
     path = write_config(repo, tmp_path, "core", ("per_day = 0.02", f"per_day = {value}"))
-    assert load_config(path).costs.holding_per_unit_per_day_cents == cents
+    result = load_config(path).costs.holding_per_unit_per_day_cents
+    assert result == cents
+    assert isinstance(result, int)
+
+
+@pytest.mark.parametrize("value", ["0.015", "0.007", "0.0001"])
+def test_holding_rate_with_a_fraction_of_a_cent_is_rejected(repo, tmp_path, value):
+    path = write_config(repo, tmp_path, "core", ("per_day = 0.02", f"per_day = {value}"))
+    with pytest.raises(ConfigError, match="holding_per_unit_per_day must be a whole number"):
+        load_config(path)
+
+
+def test_currency_other_than_eur_is_rejected(repo, tmp_path):
+    path = write_config(repo, tmp_path, "core", ('currency = "EUR"', 'currency = "USD"'))
+    with pytest.raises(ConfigError, match="simulation.currency must be one of 'EUR'"):
+        load_config(path)
 
 
 @pytest.mark.parametrize("value, cents", [("0.29", 29), ("2", 200), ("0", 0), ("1.005", 101),

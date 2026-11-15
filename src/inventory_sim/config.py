@@ -44,7 +44,7 @@ class DemandSettings:
 
 @dataclass(frozen=True)
 class CostSettings:
-    holding_per_unit_per_day_cents: float
+    holding_per_unit_per_day_cents: int
     fixed_per_product_order_cents: int
 
 
@@ -108,7 +108,7 @@ def load_config(path: str | Path) -> Config:
         simulation=SimulationSettings(
             days=days,
             seed=_int(simulation, "simulation", "seed", 0, MAX_SEED),
-            currency=_string(simulation, "simulation", "currency")
+            currency=_choice(simulation, "simulation", "currency", ("EUR",))
             if "currency" in simulation else "EUR",
         ),
         demand=DemandSettings(
@@ -219,8 +219,14 @@ def _cost(table: dict[str, Any], where: str, key: str) -> float:
 def _costs(table: dict[str, Any]) -> CostSettings:
     holding = _cost(table, "costs", "holding_per_unit_per_day")
     fixed = _cost(table, "costs", "fixed_per_product_order")
+    # A rate with a fraction of a cent is rejected, not rounded: rounding 0.015 to 0.02
+    # would silently raise the holding cost by a third.
+    holding_cents = Decimal(str(holding)) * 100
+    if holding_cents != holding_cents.to_integral_value():
+        raise ConfigError("costs.holding_per_unit_per_day must be a whole number of cents "
+                          f"(at most two decimals), got {holding!r}")
     return CostSettings(
-        holding_per_unit_per_day_cents=float(Decimal(str(holding)) * 100),
+        holding_per_unit_per_day_cents=int(holding_cents),
         fixed_per_product_order_cents=to_cents(str(fixed)),
     )
 
