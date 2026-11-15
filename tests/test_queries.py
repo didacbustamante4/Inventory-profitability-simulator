@@ -126,6 +126,6 @@ def test_run_summary_totals_each_run_and_keeps_runs_without_results(small):
         DailyResultRow(2, "P1", 5, 0, 7, 5, 2, 0, 4, 400, 150, 0, 100),
     ])
     assert simulation_run_summary(small) == [
-        (first, "baseline", "fixed_quantity", 7, 2, 10, 2, 800),
-        (second, "promotion", "fixed_quantity", 7, 2, 0, 0, 0),
+        (first, "baseline", "fixed_quantity", 7, 2, 10, 2, 800, 800 - 300 - 10 - 100),
+        (second, "promotion", "fixed_quantity", 7, 2, 0, 0, 0, 0),
     ]

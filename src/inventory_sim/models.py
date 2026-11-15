@@ -78,3 +78,4 @@ class RunSummaryRow(NamedTuple):
     units_sold: int
     lost_sales: int
     revenue_cents: int
+    operating_result_cents: int

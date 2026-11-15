@@ -95,7 +95,9 @@ def simulation_run_summary(conn: sqlite3.Connection) -> list[RunSummaryRow]:
         SELECT r.run_id, r.scenario, r.policy_name, r.seed, r.days,
                COALESCE(SUM(d.units_sold), 0),
                COALESCE(SUM(d.lost_sales), 0),
-               COALESCE(SUM(d.revenue_cents), 0)
+               COALESCE(SUM(d.revenue_cents), 0),
+               COALESCE(SUM(d.revenue_cents - d.cogs_cents - d.holding_cost_cents
+                            - d.ordering_cost_cents), 0)
         FROM simulation_runs AS r
         LEFT JOIN daily_results AS d ON d.run_id = r.run_id
         GROUP BY r.run_id
