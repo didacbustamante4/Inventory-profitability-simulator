@@ -8,7 +8,7 @@ from inventory_sim.database import (connect, import_products, import_sales, init
 from inventory_sim.models import DailyResultRow, Product, SaleRecord
 from inventory_sim.money import format_cents
 from inventory_sim.queries import (best_sellers, history_matrix, revenue_by_category,
-                                   sales_matrix, simulation_run_summary, stored_products,
+                                   simulation_run_summary, stored_products, stored_sales,
                                    units_and_revenue_by_product)
 from inventory_sim.validation import validate_inputs
 
@@ -102,8 +102,10 @@ def test_history_matrix_of_uneven_products_is_empty(small):
     assert units.shape == (0, 4)
 
 
-def test_sales_matrix_equals_the_history_matrix_of_the_same_sales(small):
-    assert sales_matrix(["P1", "P2", "P3"], SALES).tolist() == history_matrix(small)[1].tolist()
+def test_stored_sales_are_returned_by_date_then_product(conn):
+    import_products(conn, PRODUCTS)
+    import_sales(conn, SALES[::-1])
+    assert stored_sales(conn) == SALES
 
 
 def test_stored_products_are_returned_in_id_order(conn):

@@ -1,4 +1,5 @@
 import sqlite3
+from datetime import date
 
 import numpy as np
 
@@ -76,13 +77,12 @@ def history_matrix(conn: sqlite3.Connection) -> tuple[list[str], np.ndarray]:
     return product_ids, np.array(columns, dtype=np.int64).T
 
 
-def sales_matrix(product_ids: list[str], sales: list[SaleRecord]) -> np.ndarray:
-    """Units sold as a (history_days, products) array by date, like history_matrix."""
-    dates = sorted({sale.sale_date for sale in sales})
-    matrix = np.zeros((len(dates), len(product_ids)), dtype=np.int64)
-    for sale in sales:
-        matrix[dates.index(sale.sale_date), product_ids.index(sale.product_id)] = sale.units_sold
-    return matrix
+def stored_sales(conn: sqlite3.Connection) -> list[SaleRecord]:
+    """The stored historical sales, ordered by date and product id."""
+    rows = conn.execute(
+        "SELECT sale_date, product_id, units_sold FROM historical_sales "
+        "ORDER BY sale_date, product_id")
+    return [SaleRecord(date.fromisoformat(day), product_id, units) for day, product_id, units in rows]
 
 
 def simulation_run_summary(conn: sqlite3.Connection) -> list[RunSummaryRow]:
