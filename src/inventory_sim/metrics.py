@@ -120,14 +120,7 @@ def _shop_measures(measures: list[Measures]) -> Measures:
 def compute_measures(result: SimulationResult, products: list[Product],
                      holding_per_unit_per_day_cents: int, fixed_per_order_cents: int,
                      daily_selling_price_cents: np.ndarray | None = None) -> dict[str, Measures]:
-    """Measures keyed by product_id, plus SHOP_KEY for the whole shop.
-
-    products are in the column order of the result arrays. Prices come from each product's
-    selling_price_cents, unless daily_selling_price_cents shaped (days, products) is given for
-    runs where prices change by day, as in the promotion extension.
-    Orders placed on the final day are charged in ordering_cost_cents and counted in
-    outstanding_order_units, not in final_stock.
-    """
+    """Measures keyed by product_id, plus SHOP_KEY for the whole shop."""
     money = _daily_money(result, products, holding_per_unit_per_day_cents,
                          fixed_per_order_cents, daily_selling_price_cents)
     measures = {product.product_id: _product_measures(result, money, product, column)
