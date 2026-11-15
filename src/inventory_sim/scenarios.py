@@ -25,20 +25,16 @@ class ScenarioRun:
     run_id: int | None = None
 
 
-def _policies(config: Config) -> list[ReplenishmentPolicy]:
-    settings = config.policies
-    return [
-        FixedQuantityPolicy(settings.fixed_quantity_threshold, settings.fixed_quantity_quantity),
-        OrderUpToPolicy(settings.order_up_to_threshold, settings.order_up_to_target),
-    ]
-
-
 def _run_policies(config: Config, products: list[Product], scenario: str, demand: np.ndarray,
                   prices: np.ndarray | None) -> list[ScenarioRun]:
     initial_stock = np.array([product.initial_stock for product in products], dtype=np.int64)
-    costs = config.costs
+    costs, settings = config.costs, config.policies
+    policies = [
+        FixedQuantityPolicy(settings.fixed_quantity_threshold, settings.fixed_quantity_quantity),
+        OrderUpToPolicy(settings.order_up_to_threshold, settings.order_up_to_target),
+    ]
     runs = []
-    for policy in _policies(config):
+    for policy in policies:
         result = simulate(initial_stock, demand, [policy] * len(products))
         args = (result, products, costs.holding_per_unit_per_day_cents,
                 costs.fixed_per_product_order_cents, prices)
