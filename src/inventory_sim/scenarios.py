@@ -4,7 +4,7 @@ import numpy as np
 
 from inventory_sim.config import Config
 from inventory_sim.demand import generate_demand
-from inventory_sim.engine import SimulationResult, simulate
+from inventory_sim.engine import simulate
 from inventory_sim.extensions.promotion import promotion_demand, promotion_prices
 from inventory_sim.metrics import Measures, compute_measures, daily_rows
 from inventory_sim.models import DailyResultRow, Product
@@ -20,7 +20,6 @@ class ScenarioRun:
 
     scenario: str
     policy: ReplenishmentPolicy
-    result: SimulationResult
     daily: list[DailyResultRow]
     measures: dict[str, Measures]
     run_id: int | None = None
@@ -43,8 +42,7 @@ def _run_policies(config: Config, products: list[Product], scenario: str, demand
         result = simulate(initial_stock, demand, [policy] * len(products))
         args = (result, products, costs.holding_per_unit_per_day_cents,
                 costs.fixed_per_product_order_cents, prices)
-        runs.append(ScenarioRun(scenario, policy, result, daily_rows(*args),
-                                compute_measures(*args)))
+        runs.append(ScenarioRun(scenario, policy, daily_rows(*args), compute_measures(*args)))
     return runs
 
 
