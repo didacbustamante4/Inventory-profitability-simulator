@@ -5,7 +5,7 @@ import re
 import numpy as np
 
 from inventory_sim.config import load_config
-from inventory_sim.models import SHOP_KEY, ProductSalesRow
+from inventory_sim.models import SHOP_KEY, BestSellerRow, CategoryRevenueRow, ProductSalesRow
 from inventory_sim.money import format_cents
 from inventory_sim.reporting import (ASSUMPTIONS, LIMITATIONS, recommendation,
                                      write_daily_simulation, write_historical_summary,
@@ -26,6 +26,12 @@ def build_runs(repo, catalogue_and_means, name="core", zero_demand=False):
         means = np.zeros_like(means)
     config = load_config(repo / "config" / f"{name}.toml")
     return config, run_scenarios(config, products, means)
+
+
+def write_test_report(path, config, runs, numpy_version="9.9.9"):
+    write_report(path, config, runs, numpy_version=numpy_version,
+                 category_revenue=[CategoryRevenueRow("Stationery", 123456)],
+                 best_sellers=[BestSellerRow("P001", "Notebook", 733)])
 
 
 def read_lines(path):
@@ -74,7 +80,7 @@ def test_promotion_comparison_rows_hold_promotion_minus_baseline(repo, catalogue
 def test_zero_demand_is_written_as_an_empty_fulfilment_cell(repo, catalogue_and_means, tmp_path):
     config, runs = build_runs(repo, catalogue_and_means, zero_demand=True)
     write_policy_comparison(tmp_path / "comparison.csv", runs)
-    write_report(tmp_path / "report.txt", config, runs, numpy_version="x")
+    write_test_report(tmp_path / "report.txt", config, runs, "x")
     rows = list(csv.DictReader(read_lines(tmp_path / "comparison.csv")))
     assert {row["fulfilment_rate"] for row in rows} == {""}
     assert "n/a" in (tmp_path / "report.txt").read_text(encoding="utf-8")
@@ -122,17 +128,18 @@ def test_recommendation_reports_a_tie(repo, catalogue_and_means):
 
 def test_report_contains_every_section(repo, catalogue_and_means, tmp_path):
     config, runs = build_runs(repo, catalogue_and_means, "promotion")
-    write_report(tmp_path / "report.txt", config, runs, numpy_version="9.9.9")
+    write_test_report(tmp_path / "report.txt", config, runs)
     text = (tmp_path / "report.txt").read_text(encoding="utf-8")
     for expected in ("INVENTORY AND PROFITABILITY REPORT", "baseline", "promotion",
                      "RECOMMENDATION", "PROMOTION EFFECT", "revenue", "NumPy 9.9.9",
+                     "Revenue, Stationery: 1234.56 EUR", "Best seller 1: P001 Notebook, 733 units",
                      f"Seed: {config.simulation.seed}", *ASSUMPTIONS, *LIMITATIONS):
         assert expected in text
 
 
 def test_report_header_shows_the_effective_configuration(repo, catalogue_and_means, tmp_path):
     config, runs = build_runs(repo, catalogue_and_means, "promotion")
-    write_report(tmp_path / "report.txt", config, runs, numpy_version="9.9.9")
+    write_test_report(tmp_path / "report.txt", config, runs)
     text = (tmp_path / "report.txt").read_text(encoding="utf-8")
     for expected in ("Holding cost per unit per day: 0.02 EUR", "Fixed cost per order: 1.00 EUR",
                      "Fixed quantity policy: threshold=20, quantity=40",
@@ -144,7 +151,7 @@ def test_report_header_shows_the_effective_configuration(repo, catalogue_and_mea
 
 def test_report_without_promotion_has_no_promotion_section(repo, catalogue_and_means, tmp_path):
     config, runs = build_runs(repo, catalogue_and_means)
-    write_report(tmp_path / "report.txt", config, runs, numpy_version="9.9.9")
+    write_test_report(tmp_path / "report.txt", config, runs)
     text = (tmp_path / "report.txt").read_text(encoding="utf-8")
     assert "PROMOTION EFFECT" not in text
     assert "Extension: none" in text

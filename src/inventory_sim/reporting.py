@@ -41,18 +41,15 @@ LIMITATIONS = (
 )
 
 
-def _display_path(path: str | Path, base: Path | None) -> str:
-    if base is None:
-        return str(path)
+def _display_path(path: str | Path, base: Path) -> str:
     try:
         return Path(os.path.relpath(path, base)).as_posix()
     except ValueError:
         return str(path)
 
 
-def write_validation_report(result: ValidationResult, path: Path,
-                            relative_to: Path | None = None) -> None:
-    """Write validation_report.txt, showing input paths relative to relative_to if given."""
+def write_validation_report(result: ValidationResult, path: Path, relative_to: Path) -> None:
+    """Write validation_report.txt, showing input paths relative to relative_to."""
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="\n") as stream:
         stream.write("INPUT VALIDATION REPORT\n")
@@ -222,9 +219,8 @@ def _promotion_effect(grouped: dict[str, list[ScenarioRun]]) -> list[str]:
 
 
 def write_report(path: Path, config: Config, runs: list[ScenarioRun], *,
-                 numpy_version: str,
-                 category_revenue: Iterable[CategoryRevenueRow] = (),
-                 best_sellers: Iterable[BestSellerRow] = ()) -> None:
+                 numpy_version: str, category_revenue: Iterable[CategoryRevenueRow],
+                 best_sellers: Iterable[BestSellerRow]) -> None:
     """Write report.txt with the setup, results per scenario, recommendation and caveats."""
     grouped = _scenarios(runs)
     costs, policies = config.costs, config.policies
@@ -251,14 +247,12 @@ def write_report(path: Path, config: Config, runs: list[ScenarioRun], *,
                      f"discount {promotion.discount_fraction}, "
                      f"demand multiplier {promotion.demand_multiplier}")
     lines.append("")
-    category_revenue, best_sellers = list(category_revenue), list(best_sellers)
-    if category_revenue or best_sellers:
-        lines.append("HISTORICAL SALES")
-        lines += [f"Revenue, {row.category}: {format_cents(row.revenue_cents)} EUR"
-                  for row in category_revenue]
-        lines += [f"Best seller {rank}: {row.product_id} {row.name}, {row.units_sold} units"
-                  for rank, row in enumerate(best_sellers, start=1)]
-        lines.append("")
+    lines.append("HISTORICAL SALES")
+    lines += [f"Revenue, {row.category}: {format_cents(row.revenue_cents)} EUR"
+              for row in category_revenue]
+    lines += [f"Best seller {rank}: {row.product_id} {row.name}, {row.units_sold} units"
+              for rank, row in enumerate(best_sellers, start=1)]
+    lines.append("")
     for scenario, scenario_runs in grouped.items():
         lines += [f"SCENARIO: {scenario}", ""]
         for run in scenario_runs:
