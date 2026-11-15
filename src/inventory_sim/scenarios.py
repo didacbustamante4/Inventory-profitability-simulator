@@ -23,6 +23,7 @@ class ScenarioRun:
     result: SimulationResult
     daily: list[DailyResultRow]
     measures: dict[str, Measures]
+    run_id: int | None = None
 
 
 def _policies(config: Config) -> list[ReplenishmentPolicy]:

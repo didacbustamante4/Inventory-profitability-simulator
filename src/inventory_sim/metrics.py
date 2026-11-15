@@ -8,6 +8,8 @@ from inventory_sim.models import SHOP_KEY, DailyResultRow, Product
 
 @dataclass(frozen=True)
 class Measures:
+    """Financial and operational totals of one product or of the whole shop."""
+
     revenue_cents: int
     cogs_cents: int
     gross_profit_cents: int
@@ -25,8 +27,6 @@ class Measures:
 
 @dataclass(frozen=True)
 class _DailyMoney:
-    """Per-day money arrays shaped (days, products), in integer cents."""
-
     revenue: np.ndarray
     cogs: np.ndarray
     holding: np.ndarray
