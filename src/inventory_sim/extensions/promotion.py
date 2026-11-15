@@ -1,6 +1,9 @@
+from pathlib import Path
+
 import numpy as np
 
-from inventory_sim.money import discounted_cents
+from inventory_sim.money import discounted_cents, format_cents
+from inventory_sim.validation import ValidationResult
 
 
 def _promoted_rows(days: int, start_day: int, end_day: int) -> slice:
@@ -42,3 +45,26 @@ def promotion_prices(selling_price_cents: np.ndarray, days: int, product_mask: n
     prices[rows, product_mask] = [discounted_cents(int(price), discount_fraction)
                                   for price in base[product_mask]]
     return prices
+
+
+def check_promotion(result: ValidationResult, config_path: Path, params: dict) -> None:
+    """Record issues where the promotion settings do not fit the catalogue."""
+    unknown = []
+    too_cheap = []
+    for product_id in sorted(params["product_ids"]):
+        product = result.products.get(product_id)
+        if product is None:
+            unknown.append(product_id)
+            continue
+        price = discounted_cents(product.selling_price_cents, params["discount_fraction"])
+        if price < product.purchase_cost_cents:
+            too_cheap.append(
+                f"promotion.discount_fraction takes the price of {product_id!r} to "
+                f"{format_cents(price)}, below its purchase cost "
+                f"{format_cents(product.purchase_cost_cents)}"
+            )
+    if unknown:
+        result.add_issue(config_path, None,
+                         f"promotion.product_ids are not in the catalogue: {', '.join(unknown)}")
+    for message in too_cheap:
+        result.add_issue(config_path, None, message)
