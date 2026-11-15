@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import csv
 import os
 import re
@@ -9,16 +7,13 @@ from functools import partial
 from datetime import date, timedelta
 from pathlib import Path
 
-from inventory_sim.models import Product, SaleRecord
-from inventory_sim.money import discounted_cents, format_cents, to_cents
+from inventory_sim.models import MAX_UNITS, SHOP_KEY, Product, SaleRecord
+from inventory_sim.money import MAX_MONEY_CENTS, discounted_cents, format_cents, to_cents
 
 PRODUCT_COLUMNS = ("product_id", "name", "category", "purchase_cost",
                    "selling_price", "initial_stock")
 SALES_COLUMNS = ("date", "product_id", "units_sold")
 MIN_HISTORY_DAYS = 30
-MAX_QUANTITY = 1_000_000
-MAX_MONEY_CENTS = 100_000_000
-SHOP_KEY = "SHOP"
 
 
 @dataclass(frozen=True)
@@ -53,18 +48,24 @@ def _shown(text: str) -> str:
 def _quantity(text: str, column: str) -> int:
     if re.fullmatch(r"[0-9]+", text) is None:
         raise ValueError(f"{column}: {_shown(text)} must be a non-negative integer")
-    if len(text.lstrip("0")) > 7 or int(text) > MAX_QUANTITY:
-        raise ValueError(f"{column}: {_shown(text)} must be at most {MAX_QUANTITY}")
-    return int(text)
+    digits = text.lstrip("0") or "0"
+    # The digit count is checked first so that int() never sees a huge string.
+    if len(digits) > 7 or int(digits) > MAX_UNITS:
+        raise ValueError(f"{column}: {_shown(text)} must be at most {MAX_UNITS}")
+    return int(digits)
 
 
 def _positive_money_cents(text: str, column: str) -> int:
     if re.fullmatch(r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)", text) is None:
         raise ValueError(f"{column}: {_shown(text)} must be a positive decimal amount")
+    # The whole-digit count is checked first so that to_cents() never sees a huge string.
     whole_digits = len(text.split(".")[0].lstrip("0"))
-    if whole_digits > 7 or to_cents(text) > MAX_MONEY_CENTS:
+    if whole_digits > 7:
+        cents = MAX_MONEY_CENTS + 1
+    else:
+        cents = to_cents(text)
+    if cents > MAX_MONEY_CENTS:
         raise ValueError(f"{column}: {_shown(text)} must be at most {format_cents(MAX_MONEY_CENTS)}")
-    cents = to_cents(text)
     if cents == 0:
         raise ValueError(f"{column}: {_shown(text)} must be at least 0.01 after rounding")
     return cents
@@ -116,7 +117,6 @@ def _missing_values(values: dict[str, str]) -> str | None:
 
 def read_products(path: Path, result: ValidationResult) -> None:
     """Parse products.csv into result.products, recording any issues."""
-    path = Path(path)
     result.products_path = path
     seen_ids = set()
     issue = partial(result.add_issue, path)
@@ -158,7 +158,6 @@ def read_products(path: Path, result: ValidationResult) -> None:
 
 def read_sales(path: Path, result: ValidationResult) -> None:
     """Parse historical_sales.csv into result.sales, recording any issues."""
-    path = Path(path)
     result.sales_path = path
     result.sales_checked = True
     seen_pairs = result.seen_pairs
@@ -226,22 +225,17 @@ def check_completeness(result: ValidationResult) -> None:
 
     for product_id in sorted(dates_by_product):
         present = dates_by_product[product_id]
-        missing_count = days - len(present)
-        if missing_count == 0:
+        if len(present) == days:
             continue
 
         # Keep the report readable even when a whole product history is missing.
-        examples = []
-        for offset in range(days):
-            day = start + timedelta(days=offset)
-            if day not in present:
-                examples.append(day.isoformat())
-                if len(examples) == 5:
-                    break
-        more = " ..." if missing_count > len(examples) else ""
+        window = (start + timedelta(days=offset) for offset in range(days))
+        missing = [day.isoformat() for day in window if day not in present]
+        examples = missing[:5]
+        more = " ..." if len(missing) > len(examples) else ""
         result.add_issue(
             source, None,
-            f"Incomplete history for {product_id!r}: {missing_count} missing "
+            f"Incomplete history for {product_id!r}: {len(missing)} missing "
             f"product-date row(s) in {start} to {end}; missing dates: "
             f"{', '.join(examples)}{more}. Zero sales require an explicit row",
         )
@@ -297,7 +291,6 @@ def _display_path(path: str | Path, base: Path | None) -> str:
 def write_validation_report(result: ValidationResult, path: Path,
                             relative_to: Path | None = None) -> None:
     """Write validation_report.txt, showing input paths relative to relative_to if given."""
-    path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="\n") as stream:
         stream.write("INPUT VALIDATION REPORT\n")

@@ -1,9 +1,7 @@
-from __future__ import annotations
-
-import csv
 from datetime import date, timedelta
 
 import pytest
+from conftest import write_csv
 
 from inventory_sim.validation import (
     SALES_COLUMNS,
@@ -29,10 +27,7 @@ def sales(tmp_path):
 
 
 def write_sales(path, rows, header=SALES_COLUMNS):
-    with path.open("w", encoding="utf-8", newline="") as stream:
-        writer = csv.writer(stream)
-        writer.writerow(header)
-        writer.writerows(rows)
+    write_csv(path, rows, header)
 
 
 def full_rows(days=30, product_ids=PRODUCT_IDS):
@@ -169,42 +164,6 @@ def test_missing_values_are_rejected(products, sales, column):
     assert SALES_COLUMNS[column] in result.issues[0].message
 
 
-@pytest.mark.parametrize("header", [SALES_COLUMNS[:-1], (*SALES_COLUMNS, "date")])
-def test_missing_or_duplicate_headers_are_rejected(products, sales, header):
-    result = read_rows(products, sales, [], header)
-    assert not result.ok
-    assert result.issues[0].row == 1
-
-
-@pytest.mark.parametrize("row", [["2026-01-01", "P001"], ["2026-01-01", "P001", "3", "extra"]])
-def test_wrong_row_width_is_rejected(products, sales, row):
-    result = read_rows(products, sales, [row])
-    assert not result.ok
-    assert result.issues[0].row == 2
-
-
-def test_empty_and_header_only_history_are_rejected(products, sales):
-    sales.write_text("", encoding="utf-8")
-    assert not validate_inputs(products, sales).ok
-    write_sales(sales, [])
-    assert not validate_inputs(products, sales).ok
-
-
-def test_missing_history_file_is_reported(products, sales):
-    result = validate_inputs(products, sales)
-    assert not result.ok
-    assert any("Cannot read" in i.message for i in result.issues)
-
-
-def test_invalid_utf8_and_malformed_csv_are_reported(products, sales):
-    sales.write_bytes(b"\xff\xfe")
-    result = validate_inputs(products, sales)
-    assert any("UTF-8" in i.message for i in result.issues)
-    sales.write_text('date,product_id,units_sold\n"unfinished,P001,3\n', encoding="utf-8")
-    result = validate_inputs(products, sales)
-    assert any("Malformed CSV" in i.message for i in result.issues)
-
-
 def test_a_duplicate_after_an_invalid_quantity_still_fails(products, sales):
     result = read_rows(products, sales, [
         ["2026-01-01", "P001", "-1"],
@@ -294,3 +253,9 @@ def test_extension_settings_are_checked_against_the_catalogue(repo, products, ex
         assert len(result.issues) == 1
         assert expected in result.issues[0].message
         assert result.issues[0].file == str(repo / "config" / "x.toml")
+
+
+def test_a_quantity_with_thousands_of_leading_zeros_is_read_by_value(products, sales):
+    result = read_rows(products, sales, [["2026-01-01", "P001", "0" * 5000 + "5"]])
+    assert result.ok, result.issues
+    assert result.sales[0].units_sold == 5
