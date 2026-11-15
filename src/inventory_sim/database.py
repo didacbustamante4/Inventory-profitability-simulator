@@ -9,16 +9,13 @@ from inventory_sim.models import DailyResultRow, Product, SaleRecord
 
 @contextmanager
 def connect(db_path: Path) -> Iterator[sqlite3.Connection]:
-    """Open a connection that commits on success, rolls back on error and always closes."""
+    """Open a connection that commits on success and drops uncommitted work on error."""
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path)
     conn.execute("PRAGMA foreign_keys = ON")
     try:
         yield conn
         conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
     finally:
         conn.close()
 
