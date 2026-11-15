@@ -1,3 +1,4 @@
+import io
 import shutil
 import sqlite3
 
@@ -205,3 +206,10 @@ def test_simulate_rejects_sales_whose_dates_changed_since_the_import(repo, tmp_p
     sales.write_text(sales.read_text(encoding="utf-8").replace("2026-", "2025-"), encoding="utf-8")
     assert main(["--config", str(config), "simulate"]) == 3
     assert "does not match the input files" in capsys.readouterr().err
+
+
+def test_a_replaced_output_stream_without_reconfigure_is_accepted(repo, tmp_path, monkeypatch):
+    stream = io.StringIO()
+    monkeypatch.setattr("sys.stdout", stream)
+    assert main(["--config", str(write_config(repo, tmp_path)), "validate"]) == 0
+    assert "validation passed" in stream.getvalue()

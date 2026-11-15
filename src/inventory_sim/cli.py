@@ -164,9 +164,11 @@ COMMANDS = {
 def main(argv: Sequence[str] | None = None) -> int:
     """Run one command and return the exit code."""
     args = parse_arguments(argv)
-    # A Windows console may not be able to encode every product name.
+    # A Windows console may not be able to encode every product name. A replaced stream,
+    # as in a notebook, may have no reconfigure method.
     for stream in (sys.stdout, sys.stderr):
-        stream.reconfigure(errors="replace")
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     try:
         config = load_config(args.config)
         inputs = None
