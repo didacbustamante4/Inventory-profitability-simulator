@@ -60,6 +60,14 @@ def test_a_conflicting_record_is_updated_from_the_file(conn):
     assert conn.execute("SELECT units_sold FROM historical_sales").fetchone()[0] == 7
 
 
+def test_importing_a_different_window_leaves_only_the_new_window(conn):
+    import_products(conn, [PEN])
+    import_sales(conn, [SaleRecord(date(2026, 1, 1), "P1", 3), SaleRecord(date(2026, 1, 2), "P1", 4)])
+    import_sales(conn, [SaleRecord(date(2026, 1, 2), "P1", 5), SaleRecord(date(2026, 1, 3), "P1", 6)])
+    assert conn.execute("SELECT sale_date, units_sold FROM historical_sales "
+                        "ORDER BY sale_date").fetchall() == [("2026-01-02", 5), ("2026-01-03", 6)]
+
+
 def test_a_sale_for_an_unknown_product_is_rejected_by_the_database(conn):
     with pytest.raises(sqlite3.IntegrityError):
         import_sales(conn, [SaleRecord(date(2026, 1, 1), "NOPE", 3)])
