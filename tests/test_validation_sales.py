@@ -177,21 +177,21 @@ def test_a_duplicate_after_an_invalid_quantity_still_fails(products, sales):
 def test_success_report_is_written_and_can_be_replaced(repo, products, tmp_path):
     result = validate_inputs(products, repo / "data" / "historical_sales.csv")
     path = tmp_path / "nested" / "results" / "validation_report.txt"
-    write_validation_report(result, path)
+    write_validation_report(result, path, relative_to=repo)
     text = path.read_text(encoding="utf-8")
     assert "Status: PASS" in text
     assert "Valid product rows parsed: 8" in text
     assert "Valid sales rows parsed: 720" in text
     assert "Issues: 0" in text
     path.write_text("old report", encoding="utf-8")
-    write_validation_report(result, path)
+    write_validation_report(result, path, relative_to=repo)
     assert "old report" not in path.read_text(encoding="utf-8")
 
 
 def test_failure_report_contains_a_located_error(repo, products, tmp_path):
     result = validate_inputs(products, repo / "validation" / "sales_negative_quantity.csv")
     path = tmp_path / "validation_report.txt"
-    write_validation_report(result, path)
+    write_validation_report(result, path, relative_to=repo)
     text = path.read_text(encoding="utf-8")
     assert "Status: FAIL" in text
     assert "sales_negative_quantity.csv, row 2" in text
@@ -227,7 +227,7 @@ def test_report_says_when_sales_were_not_checked(repo, tmp_path):
     result = validate_inputs(repo / "validation" / "products_zero_cost.csv",
                              repo / "data" / "historical_sales.csv")
     path = tmp_path / "validation_report.txt"
-    write_validation_report(result, path)
+    write_validation_report(result, path, relative_to=repo)
     text = path.read_text(encoding="utf-8")
     assert "Sales file not checked because the catalogue is invalid" in text
     assert "Valid sales rows parsed" not in text
