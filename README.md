@@ -92,6 +92,8 @@ tests/         pytest tests
 working/, results/   created by the program (gitignored)
 sample_outputs/      the submitted outputs of core.toml and promotion.toml, copied from results/
 docs/design-note.md  architecture, inheritance, database structure, assumptions and limitations
+docs/ai-use-statement.md  how AI tools were used and one corrected example
+presentation.ipynb   the five-minute presentation, as a notebook that runs the application
 ```
 
 
