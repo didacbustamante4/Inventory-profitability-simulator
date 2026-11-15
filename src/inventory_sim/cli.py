@@ -14,7 +14,7 @@ from inventory_sim.demand import estimate_daily_means
 from inventory_sim.extensions.promotion import check_promotion
 from inventory_sim.money import format_cents
 from inventory_sim.queries import (best_sellers, history_matrix, revenue_by_category,
-                                   sales_matrix, simulation_run_summary, stored_products,
+                                   simulation_run_summary, stored_products, stored_sales,
                                    units_and_revenue_by_product)
 from inventory_sim.reporting import (VALIDATION_REPORT, write_daily_simulation,
                                      write_historical_summary, write_policy_comparison,
@@ -127,12 +127,12 @@ def run_simulate(config: Config, args: argparse.Namespace, inputs: ValidationRes
     """Simulate every scenario, store the runs and write the output files."""
     products = sorted(inputs.products.values(), key=lambda product: product.product_id)
     with connect(config.files.database) as conn:
-        _, history = history_matrix(conn)
-        expected = sales_matrix([product.product_id for product in products], inputs.sales)
-        if stored_products(conn) != products or not np.array_equal(history, expected):
+        sales = sorted(inputs.sales, key=lambda sale: (sale.sale_date, sale.product_id))
+        if stored_products(conn) != products or stored_sales(conn) != sales:
             raise DatabaseMismatchError(
                 "the database does not match the input files; run import, or delete the "
                 "database file if the catalogue changed")
+        _, history = history_matrix(conn)
         runs = run_scenarios(config, products, estimate_daily_means(history))
         runs = save_runs(conn, config, runs)
         categories = revenue_by_category(conn)
@@ -164,6 +164,9 @@ COMMANDS = {
 def main(argv: Sequence[str] | None = None) -> int:
     """Run one command and return the exit code."""
     args = parse_arguments(argv)
+    # A Windows console may not be able to encode every product name.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="replace")
     try:
         config = load_config(args.config)
         inputs = None
