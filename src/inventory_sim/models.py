@@ -1,7 +1,8 @@
-from __future__ import annotations
-
 from dataclasses import dataclass
 from datetime import date
+
+MAX_UNITS = 1_000_000
+SHOP_KEY = "SHOP"
 
 
 @dataclass(frozen=True)
@@ -14,11 +15,6 @@ class Product:
     purchase_cost_cents: int
     selling_price_cents: int
     initial_stock: int
-
-    @property
-    def unit_margin_cents(self) -> int:
-        """Selling price minus purchase cost."""
-        return self.selling_price_cents - self.purchase_cost_cents
 
 
 @dataclass(frozen=True)
