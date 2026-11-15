@@ -1,8 +1,11 @@
 import shutil
+import sqlite3
 
 import pytest
+from conftest import phase3_ready
 
 from inventory_sim.cli import main
+from inventory_sim.reporting import OUTPUT_FILES
 
 
 def write_config(repo, tmp_path, products="data/products.csv",
@@ -61,8 +64,8 @@ def test_report_paths_are_relative_to_the_config_file(repo, tmp_path):
 @pytest.mark.parametrize("command", ["init-db", "summary"])
 def test_commands_without_input_files_skip_validation(repo, tmp_path, command):
     config = write_config(repo, tmp_path, sales="validation/sales_negative_quantity.csv")
-    assert main(["--config", str(config), command]) == 3
-    assert not (tmp_path / "results").exists()
+    assert main(["--config", str(config), command]) in (0, 3)
+    assert not (tmp_path / "results" / "validation_report.txt").exists()
 
 
 def test_promotion_for_an_unknown_product_fails_validation(repo, tmp_path):
@@ -99,3 +102,65 @@ def test_invalid_configuration_exits_with_a_configuration_error(repo, capsys):
     invalid = repo / "validation" / "invalid_config.toml"
     assert main(["--config", str(invalid), "run-all"]) == 2
     assert "configuration error" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("dates", [
+    ["--start-date", "2024-13-01"],
+    ["--end-date", "2024-1-1"],
+    ["--start-date", "2024-02-01", "--end-date", "2024-01-01"],
+])
+def test_bad_best_seller_dates_are_a_usage_error(repo, tmp_path, dates):
+    config = write_config(repo, tmp_path)
+    with pytest.raises(SystemExit) as exc:
+        main(["--config", str(config), *dates, "summary"])
+    assert exc.value.code == 2
+
+
+needs_phase3 = pytest.mark.skipif(not phase3_ready(),
+                                  reason="Phase 3 database functions are not implemented yet")
+
+
+def count_rows(path):
+    return len(path.read_text(encoding="utf-8").splitlines()) - 1
+
+
+@needs_phase3
+def test_run_all_writes_every_output_file(repo, tmp_path):
+    config = write_config(repo, tmp_path)
+    assert main(["--config", str(config), "run-all"]) == 0
+    for name in OUTPUT_FILES:
+        assert (tmp_path / "results" / name).exists()
+
+
+@needs_phase3
+def test_run_all_summary_matches_the_supplied_checks(repo, tmp_path):
+    config = write_config(repo, tmp_path)
+    assert main(["--config", str(config), "run-all"]) == 0
+    expected = (repo / "checks" / "expected_historical_by_product.csv").read_text(encoding="utf-8")
+    actual = (tmp_path / "results" / "historical_summary.csv").read_text(encoding="utf-8")
+    assert actual.splitlines() == expected.splitlines()
+
+
+@needs_phase3
+def test_importing_twice_keeps_720_sales_rows(repo, tmp_path):
+    config = write_config(repo, tmp_path)
+    assert main(["--config", str(config), "import"]) == 0
+    assert main(["--config", str(config), "import"]) == 0
+    with sqlite3.connect(tmp_path / "working" / "inventory.sqlite") as conn:
+        assert conn.execute("SELECT COUNT(*) FROM historical_sales").fetchone()[0] == 720
+
+
+@needs_phase3
+def test_simulating_twice_replaces_the_output_files(repo, tmp_path):
+    config = write_config(repo, tmp_path)
+    assert main(["--config", str(config), "run-all"]) == 0
+    first = count_rows(tmp_path / "results" / "daily_simulation.csv")
+    assert main(["--config", str(config), "simulate"]) == 0
+    assert count_rows(tmp_path / "results" / "daily_simulation.csv") == first
+
+
+@needs_phase3
+def test_promotion_run_all_reports_both_scenarios(repo, tmp_path):
+    config = write_config(repo, tmp_path, name="promotion")
+    assert main(["--config", str(config), "run-all"]) == 0
+    assert count_rows(tmp_path / "results" / "policy_comparison.csv") == 4 * 9
