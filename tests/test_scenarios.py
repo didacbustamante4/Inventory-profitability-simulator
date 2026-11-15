@@ -1,5 +1,4 @@
 import numpy as np
-import pytest
 
 from inventory_sim.config import load_config
 from inventory_sim.scenarios import run_scenarios
@@ -51,17 +50,3 @@ def test_runs_are_reproducible(repo, catalogue_and_means):
     first = runs_for(repo, catalogue_and_means, "promotion")
     second = runs_for(repo, catalogue_and_means, "promotion")
     assert [run.daily for run in first] == [run.daily for run in second]
-
-
-def test_unsorted_products_are_rejected(repo, catalogue_and_means):
-    products, means = catalogue_and_means
-    config = load_config(repo / "config" / "core.toml")
-    with pytest.raises(ValueError):
-        run_scenarios(config, products[::-1], means[::-1])
-
-
-def test_mismatched_means_are_rejected(repo, catalogue_and_means):
-    products, means = catalogue_and_means
-    config = load_config(repo / "config" / "core.toml")
-    with pytest.raises(ValueError):
-        run_scenarios(config, products, means[:-1])

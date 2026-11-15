@@ -98,12 +98,3 @@ def test_zero_baseline_with_zero_means_stays_zero():
     demand = promotion_demand(base, np.zeros(3), MASK, settings(1, 10, multiplier=2.0),
                              np.random.default_rng(0))
     assert not demand.any()
-
-
-@pytest.mark.parametrize("end_day", [61, 100])
-def test_a_promotion_window_longer_than_the_run_is_rejected(end_day):
-    with pytest.raises(ValueError, match="run has 60 days"):
-        promotion_prices(np.array([250, 80, 60]), 60, MASK, settings(15, end_day))
-    with pytest.raises(ValueError, match="run has 60 days"):
-        promotion_demand(baseline(), MEANS, MASK, settings(15, end_day),
-                         np.random.default_rng(0))

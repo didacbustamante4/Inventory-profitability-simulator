@@ -52,10 +52,6 @@ def run_scenarios(config: Config, products: list[Product],
                   means: np.ndarray) -> list[ScenarioRun]:
     """Run the baseline, and the promotion if configured, under both policies."""
     ids = [product.product_id for product in products]
-    if ids != sorted(ids):
-        raise ValueError("products must be sorted by product_id")
-    if len(means) != len(products):
-        raise ValueError(f"expected one mean per product ({len(products)}), got {len(means)}")
     days, seed = config.simulation.days, config.simulation.seed
     baseline = generate_demand(means, days, np.random.default_rng(seed))
     runs = _run_policies(config, products, BASELINE, baseline, None)

@@ -36,15 +36,11 @@ class _DailyMoney:
 def _daily_money(result: SimulationResult, products: list[Product],
                  holding_per_unit_per_day_cents: int, fixed_per_order_cents: int,
                  daily_selling_price_cents: np.ndarray | None) -> _DailyMoney:
-    if len(products) != result.demand.shape[1]:
-        raise ValueError("products must match the columns of the result")
     cost = np.array([product.purchase_cost_cents for product in products], dtype=np.int64)
     if daily_selling_price_cents is None:
         price = np.array([product.selling_price_cents for product in products], dtype=np.int64)
     else:
-        price = np.asarray(daily_selling_price_cents, dtype=np.int64)
-        if price.shape != result.demand.shape:
-            raise ValueError("daily_selling_price_cents must be shaped (days, products)")
+        price = daily_selling_price_cents
     return _DailyMoney(
         revenue=result.units_sold * price,
         cogs=result.units_sold * cost,
