@@ -274,7 +274,7 @@ python -m inventory_sim --config config/promotion.toml run-all
 
 The results go to `results/core` and `results/promotion`.
 
-`summary` and `run-all` also print revenue by category, the best sellers and the saved runs. The best sellers cover the dates given with `--start-date` and `--end-date` (`YYYY-MM-DD`, default all dates), for example `python -m inventory_sim --config config/core.toml --start-date 2024-01-01 --end-date 2024-01-31 summary`. A bad date, or a start date after the end date, is a usage error.
+`summary` and `run-all` also print revenue by category, the best sellers and the saved runs (with units sold, lost sales, revenue and operating result). The best sellers cover the dates given with `--start-date` and `--end-date` (`YYYY-MM-DD`, default all dates), for example `python -m inventory_sim --config config/core.toml --start-date 2024-01-01 --end-date 2024-01-31 summary`. A bad date, or a start date after the end date, is a usage error.
 
 `validate`, `import`, `simulate` and `run-all` check the input CSVs first and write `validation_report.txt` to the configured output directory. With the promotion extension selected, the promoted product ids must also exist in the catalogue, and the discounted price of each promoted product must not fall below its purchase cost.
 
