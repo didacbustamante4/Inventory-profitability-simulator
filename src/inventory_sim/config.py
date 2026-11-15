@@ -2,7 +2,7 @@ import json
 import math
 import tomllib
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -57,6 +57,17 @@ class PolicySettings:
 
 
 @dataclass(frozen=True)
+class PromotionSettings:
+    """The [promotion] table, already validated against the simulation length."""
+
+    product_ids: tuple[str, ...]
+    start_day: int
+    end_day: int
+    discount_fraction: float
+    demand_multiplier: float
+
+
+@dataclass(frozen=True)
 class Config:
     source_path: Path
     files: FilePaths
@@ -65,7 +76,7 @@ class Config:
     costs: CostSettings
     policies: PolicySettings
     extension: str
-    extension_params: dict = field(default_factory=dict)
+    promotion: PromotionSettings | None = None
 
     def to_json(self) -> str:
         """The effective configuration as JSON text, to be stored with each simulation run."""
@@ -85,9 +96,7 @@ def load_config(path: str | Path) -> Config:
     order_up_to = _table(data, "policies.order_up_to")
     days = _int(simulation, "simulation", "days", 1, MAX_DAYS)
     extension = _choice(_table(data, "extension"), "extension", "selected", EXTENSIONS)
-    params = dict(_table(data, extension)) if extension else {}
-    if extension == "promotion":
-        _validate_promotion(params, days)
+    promotion = _promotion(_table(data, "promotion"), days) if extension == "promotion" else None
     return Config(
         source_path=source,
         files=FilePaths(
@@ -109,7 +118,7 @@ def load_config(path: str | Path) -> Config:
         costs=_costs(costs),
         policies=_policies(fixed_quantity, order_up_to),
         extension=extension,
-        extension_params=params,
+        promotion=promotion,
     )
 
 
@@ -198,7 +207,7 @@ def _list(table: dict[str, Any], where: str, key: str, check: Callable[[Any], bo
     return value
 
 
-def _non_negative(table: dict[str, Any], where: str, key: str) -> float:
+def _cost(table: dict[str, Any], where: str, key: str) -> float:
     value = _number(table, where, key)
     if value < 0:
         raise ConfigError(f"{where}.{key} must be non-negative, got {value!r}")
@@ -208,8 +217,8 @@ def _non_negative(table: dict[str, Any], where: str, key: str) -> float:
 
 
 def _costs(table: dict[str, Any]) -> CostSettings:
-    holding = _non_negative(table, "costs", "holding_per_unit_per_day")
-    fixed = _non_negative(table, "costs", "fixed_per_product_order")
+    holding = _cost(table, "costs", "holding_per_unit_per_day")
+    fixed = _cost(table, "costs", "fixed_per_product_order")
     return CostSettings(
         holding_per_unit_per_day_cents=float(Decimal(str(holding)) * 100),
         fixed_per_product_order_cents=to_cents(str(fixed)),
@@ -231,8 +240,8 @@ def _policies(fixed_quantity: dict[str, Any], order_up_to: dict[str, Any]) -> Po
     )
 
 
-def _validate_promotion(table: dict[str, Any], days: int) -> None:
-    _list(table, "promotion", "product_ids", _non_empty_str, "non-empty strings")
+def _promotion(table: dict[str, Any], days: int) -> PromotionSettings:
+    product_ids = _list(table, "promotion", "product_ids", _non_empty_str, "non-empty strings")
     start = _int(table, "promotion", "start_day", 1)
     end = _int(table, "promotion", "end_day", 1)
     if end < start or end > days:
@@ -246,6 +255,7 @@ def _validate_promotion(table: dict[str, Any], days: int) -> None:
     if not 0 < multiplier <= MAX_DEMAND_MULTIPLIER:
         raise ConfigError(f"promotion.demand_multiplier must be greater than 0 and at most "
                           f"{MAX_DEMAND_MULTIPLIER}, got {multiplier!r}")
+    return PromotionSettings(tuple(product_ids), start, end, discount, multiplier)
 
 
 def resolve_path(base_dir: Path, value: str) -> Path:

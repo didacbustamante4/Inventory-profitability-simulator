@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from inventory_sim.config import ConfigError, load_config
+from inventory_sim.config import ConfigError, PromotionSettings, load_config
 
 
 def write_config(repo, tmp_path, name="core", *edits) -> Path:
@@ -34,15 +34,13 @@ def test_core_config_loads(repo):
     assert config.policies.order_up_to_threshold == 20
     assert config.policies.order_up_to_target == 60
     assert config.extension == ""
-    assert config.extension_params == {}
+    assert config.promotion is None
 
 
 def test_promotion_config_loads(repo):
     config = load_config(repo / "config" / "promotion.toml")
     assert config.extension == "promotion"
-    assert config.extension_params == {"product_ids": ["P001", "P002"], "start_day": 15,
-                                       "end_day": 30, "discount_fraction": 0.10,
-                                       "demand_multiplier": 1.50}
+    assert config.promotion == PromotionSettings(("P001", "P002"), 15, 30, 0.10, 1.50)
 
 
 def test_paths_resolve_against_the_toml_directory_not_the_working_directory(repo, tmp_path,
@@ -196,7 +194,7 @@ def test_extension_table_is_ignored_when_no_extension_is_selected(repo, tmp_path
                         ("start_day = 15", "start_day = -5"))
     config = load_config(path)
     assert config.extension == ""
-    assert config.extension_params == {}
+    assert config.promotion is None
 
 
 def test_to_json_records_the_effective_configuration(repo):
@@ -205,5 +203,5 @@ def test_to_json_records_the_effective_configuration(repo):
     assert recorded["simulation"] == {"days": 60, "seed": 2026, "currency": "EUR"}
     assert recorded["costs"]["fixed_per_product_order_cents"] == 100
     assert recorded["extension"] == "promotion"
-    assert recorded["extension_params"]["product_ids"] == ["P001", "P002"]
+    assert recorded["promotion"]["product_ids"] == ["P001", "P002"]
     assert recorded["files"]["products"] == str(config.files.products)
