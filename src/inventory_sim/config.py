@@ -1,10 +1,9 @@
 import json
 import math
 import tomllib
-from dataclasses import asdict, dataclass
+from collections import namedtuple
 from decimal import Decimal
 from pathlib import Path
-from typing import Any
 
 from inventory_sim.models import MAX_UNITS
 from inventory_sim.money import MAX_MONEY_CENTS
@@ -33,78 +32,88 @@ class ConfigError(ValueError):
     """The configuration file is missing keys or has invalid values."""
 
 
-@dataclass(frozen=True)
-class FilePaths:
-    """The input, database and output paths, already resolved."""
+# The input, database and output paths, already resolved.
+FilePaths = namedtuple("FilePaths", ["products", "historical_sales", "database",
+                                     "output_directory"])
 
-    products: Path
-    historical_sales: Path
-    database: Path
-    output_directory: Path
+# The simulation length, random seed and currency.
+SimulationSettings = namedtuple("SimulationSettings", ["days", "seed", "currency"])
 
+# How demand is generated.
+DemandSettings = namedtuple("DemandSettings", ["model", "mean_source"])
 
-@dataclass(frozen=True)
-class SimulationSettings:
-    """The simulation length, random seed and currency."""
+# The holding cost per unit per day and the fixed cost per order, in cents.
+CostSettings = namedtuple("CostSettings", ["holding_per_unit_per_day_cents",
+                                           "fixed_per_product_order_cents"])
 
-    days: int
-    seed: int
-    currency: str = "EUR"
+# The parameters of the two replenishment policies.
+PolicySettings = namedtuple("PolicySettings", ["fixed_quantity_threshold",
+                                               "fixed_quantity_quantity",
+                                               "order_up_to_threshold", "order_up_to_target"])
 
-
-@dataclass(frozen=True)
-class DemandSettings:
-    """How demand is generated."""
-
-    model: str
-    mean_source: str
+# The [promotion] table, already validated against the simulation length.
+# product_ids is a tuple of strings.
+PromotionSettings = namedtuple("PromotionSettings", ["product_ids", "start_day", "end_day",
+                                                     "discount_fraction", "demand_multiplier"])
 
 
-@dataclass(frozen=True)
-class CostSettings:
-    """The holding cost per unit per day and the fixed cost per order, in cents."""
-
-    holding_per_unit_per_day_cents: int
-    fixed_per_product_order_cents: int
-
-
-@dataclass(frozen=True)
-class PolicySettings:
-    """The parameters of the two replenishment policies."""
-
-    fixed_quantity_threshold: int
-    fixed_quantity_quantity: int
-    order_up_to_threshold: int
-    order_up_to_target: int
-
-
-@dataclass(frozen=True)
-class PromotionSettings:
-    """The [promotion] table, already validated against the simulation length."""
-
-    product_ids: tuple[str, ...]
-    start_day: int
-    end_day: int
-    discount_fraction: float
-    demand_multiplier: float
-
-
-@dataclass(frozen=True)
 class Config:
-    """The validated configuration file."""
+    """The validated configuration file. promotion is None unless the extension is selected."""
 
-    source_path: Path
-    files: FilePaths
-    simulation: SimulationSettings
-    demand: DemandSettings
-    costs: CostSettings
-    policies: PolicySettings
-    extension: str
-    promotion: PromotionSettings | None = None
+    def __init__(self, source_path: Path, files: FilePaths, simulation: SimulationSettings,
+                 demand: DemandSettings, costs: CostSettings, policies: PolicySettings,
+                 extension: str, promotion: PromotionSettings | None = None) -> None:
+        self.source_path = source_path
+        self.files = files
+        self.simulation = simulation
+        self.demand = demand
+        self.costs = costs
+        self.policies = policies
+        self.extension = extension
+        self.promotion = promotion
 
     def to_json(self) -> str:
         """The effective configuration as JSON text, to be stored with each simulation run."""
-        return json.dumps(asdict(self), default=str, sort_keys=True)
+        promotion = None
+        if self.promotion is not None:
+            promotion = {
+                "product_ids": list(self.promotion.product_ids),
+                "start_day": self.promotion.start_day,
+                "end_day": self.promotion.end_day,
+                "discount_fraction": self.promotion.discount_fraction,
+                "demand_multiplier": self.promotion.demand_multiplier,
+            }
+        data = {
+            "source_path": str(self.source_path),
+            "files": {
+                "products": str(self.files.products),
+                "historical_sales": str(self.files.historical_sales),
+                "database": str(self.files.database),
+                "output_directory": str(self.files.output_directory),
+            },
+            "simulation": {
+                "days": self.simulation.days,
+                "seed": self.simulation.seed,
+                "currency": self.simulation.currency,
+            },
+            "demand": {
+                "model": self.demand.model,
+                "mean_source": self.demand.mean_source,
+            },
+            "costs": {
+                "holding_per_unit_per_day_cents": self.costs.holding_per_unit_per_day_cents,
+                "fixed_per_product_order_cents": self.costs.fixed_per_product_order_cents,
+            },
+            "policies": {
+                "fixed_quantity_threshold": self.policies.fixed_quantity_threshold,
+                "fixed_quantity_quantity": self.policies.fixed_quantity_quantity,
+                "order_up_to_threshold": self.policies.order_up_to_threshold,
+                "order_up_to_target": self.policies.order_up_to_target,
+            },
+            "extension": self.extension,
+            "promotion": promotion,
+        }
+        return json.dumps(data, sort_keys=True)
 
 
 def load_config(path: str | Path) -> Config:
@@ -128,6 +137,9 @@ def load_config(path: str | Path) -> Config:
         promotion = _promotion(_table(data, "promotion"), days)
     if extension != "promotion":
         promotion = None
+    currency = "EUR"
+    if "currency" in simulation:
+        currency = _choice(simulation, "simulation", "currency", ("EUR",))
     return Config(
         source_path=source,
         files=FilePaths(
@@ -139,8 +151,7 @@ def load_config(path: str | Path) -> Config:
         simulation=SimulationSettings(
             days=days,
             seed=_int(simulation, "simulation", "seed", 0, MAX_SEED),
-            currency=_choice(simulation, "simulation", "currency", ("EUR",))
-            if "currency" in simulation else "EUR",
+            currency=currency,
         ),
         demand=DemandSettings(
             model=_choice(demand, "demand", "model", ("poisson",)),
@@ -153,7 +164,7 @@ def load_config(path: str | Path) -> Config:
     )
 
 
-def _read_toml(source: Path) -> dict[str, Any]:
+def _read_toml(source: Path) -> dict:
     try:
         return tomllib.loads(source.read_text(encoding="utf-8-sig"))
     except OSError as exc:
@@ -162,34 +173,39 @@ def _read_toml(source: Path) -> dict[str, Any]:
         raise ConfigError(f"invalid TOML in {source}: {exc}") from exc
 
 
-def _table(data: dict[str, Any], path: str) -> dict[str, Any]:
-    node: Any = data
+def _table(data: dict, path: str) -> dict:
+    node = data
     for part in path.split("."):
-        node = node.get(part) if isinstance(node, dict) else None
+        if isinstance(node, dict):
+            node = node.get(part)
+        else:
+            node = None
     if not isinstance(node, dict):
         raise ConfigError(f"table [{path}] is missing or is not a table")
     _check_keys(node, path)
     return node
 
 
-def _check_keys(table: dict[str, Any], path: str) -> None:
+def _check_keys(table: dict, path: str) -> None:
     unknown = sorted(set(table) - ALLOWED_KEYS[path])
     if unknown:
-        where = f"table [{path}]" if path else "the configuration file"
+        where = "the configuration file"
+        if path:
+            where = f"table [{path}]"
         raise ConfigError(f"{where} has unknown keys: {', '.join(unknown)}")
 
 
-def _value(table: dict[str, Any], where: str, key: str) -> Any:
+def _value(table: dict, where: str, key: str) -> object:
     if key not in table:
         raise ConfigError(f"{where}.{key} is missing")
     return table[key]
 
 
-def _non_empty_str(value: Any) -> bool:
+def _non_empty_str(value: object) -> bool:
     return isinstance(value, str) and bool(value.strip())
 
 
-def _int(table: dict[str, Any], where: str, key: str, minimum: int,
+def _int(table: dict, where: str, key: str, minimum: int,
          maximum: int = MAX_UNITS) -> int:
     value = _value(table, where, key)
     if not isinstance(value, int) or isinstance(value, bool) or value < minimum:
@@ -200,7 +216,7 @@ def _int(table: dict[str, Any], where: str, key: str, minimum: int,
     return value
 
 
-def _number(table: dict[str, Any], where: str, key: str) -> float:
+def _number(table: dict, where: str, key: str) -> float:
     value = _value(table, where, key)
     if (not isinstance(value, (int, float)) or isinstance(value, bool)
             or not math.isfinite(value)):
@@ -208,22 +224,24 @@ def _number(table: dict[str, Any], where: str, key: str) -> float:
     return value
 
 
-def _string(table: dict[str, Any], where: str, key: str) -> str:
+def _string(table: dict, where: str, key: str) -> str:
     value = _value(table, where, key)
     if not _non_empty_str(value):
         raise ConfigError(f"{where}.{key} must be a non-empty string, got {value!r}")
     return value
 
 
-def _path(table: dict[str, Any], base_dir: Path, key: str) -> Path:
+def _path(table: dict, base_dir: Path, key: str) -> Path:
     value = _string(table, "files", key)
     if "\0" in value:
         raise ConfigError(f"path {value!r} contains a NUL character")
     candidate = Path(value)
-    return candidate if candidate.is_absolute() else (base_dir / candidate).resolve()
+    if candidate.is_absolute():
+        return candidate
+    return (base_dir / candidate).resolve()
 
 
-def _choice(table: dict[str, Any], where: str, key: str, allowed: tuple[str, ...]) -> str:
+def _choice(table: dict, where: str, key: str, allowed: tuple[str, ...]) -> str:
     value = _value(table, where, key)
     if not isinstance(value, str) or value not in allowed:
         options = ", ".join(repr(option) for option in allowed)
@@ -231,7 +249,7 @@ def _choice(table: dict[str, Any], where: str, key: str, allowed: tuple[str, ...
     return value
 
 
-def _cost(table: dict[str, Any], where: str, key: str) -> float:
+def _cost(table: dict, where: str, key: str) -> float:
     value = _number(table, where, key)
     if value < 0:
         raise ConfigError(f"{where}.{key} must be non-negative, got {value!r}")
@@ -240,7 +258,7 @@ def _cost(table: dict[str, Any], where: str, key: str) -> float:
     return value
 
 
-def _whole_cents(table: dict[str, Any], key: str) -> int:
+def _whole_cents(table: dict, key: str) -> int:
     # A cost with a fraction of a cent is rejected, not rounded: rounding a holding rate of
     # 0.015 to 0.02 would silently raise the holding cost by a third.
     value = _cost(table, "costs", key)
@@ -251,14 +269,14 @@ def _whole_cents(table: dict[str, Any], key: str) -> int:
     return int(cents)
 
 
-def _costs(table: dict[str, Any]) -> CostSettings:
+def _costs(table: dict) -> CostSettings:
     return CostSettings(
         holding_per_unit_per_day_cents=_whole_cents(table, "holding_per_unit_per_day"),
         fixed_per_product_order_cents=_whole_cents(table, "fixed_per_product_order"),
     )
 
 
-def _policies(fixed_quantity: dict[str, Any], order_up_to: dict[str, Any]) -> PolicySettings:
+def _policies(fixed_quantity: dict, order_up_to: dict) -> PolicySettings:
     fixed_where, up_to_where = "policies.fixed_quantity", "policies.order_up_to"
     up_to_threshold = _int(order_up_to, up_to_where, "threshold", 0)
     target = _int(order_up_to, up_to_where, "target", 0)
@@ -273,7 +291,7 @@ def _policies(fixed_quantity: dict[str, Any], order_up_to: dict[str, Any]) -> Po
     )
 
 
-def _promotion(table: dict[str, Any], days: int) -> PromotionSettings:
+def _promotion(table: dict, days: int) -> PromotionSettings:
     product_ids = _value(table, "promotion", "product_ids")
     if not isinstance(product_ids, list) or not all(_non_empty_str(item) for item in product_ids):
         raise ConfigError("promotion.product_ids must be a list of non-empty strings, "
