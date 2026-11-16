@@ -1,36 +1,20 @@
-from dataclasses import dataclass
+from collections import namedtuple
 
 import numpy as np
 
 from inventory_sim.engine import SimulationResult
 from inventory_sim.models import SHOP_KEY, DailyResultRow, Product
 
+# Financial and operational totals of one product or of the whole shop.
+# fulfilment_rate is None when there was no demand.
+Measures = namedtuple("Measures", [
+    "revenue_cents", "cogs_cents", "gross_profit_cents", "holding_cost_cents",
+    "ordering_cost_cents", "operating_result_cents", "demand", "units_sold", "lost_sales",
+    "fulfilment_rate", "final_stock", "final_inventory_value_cents",
+    "outstanding_order_units"])
 
-@dataclass(frozen=True)
-class Measures:
-    """Financial and operational totals of one product or of the whole shop."""
-
-    revenue_cents: int
-    cogs_cents: int
-    gross_profit_cents: int
-    holding_cost_cents: int
-    ordering_cost_cents: int
-    operating_result_cents: int
-    demand: int
-    units_sold: int
-    lost_sales: int
-    fulfilment_rate: float | None
-    final_stock: int
-    final_inventory_value_cents: int
-    outstanding_order_units: int
-
-
-@dataclass(frozen=True)
-class _DailyMoney:
-    revenue: np.ndarray
-    cogs: np.ndarray
-    holding: np.ndarray
-    ordering: np.ndarray
+# Money arrays in cents, each shaped (days, products).
+_DailyMoney = namedtuple("_DailyMoney", ["revenue", "cogs", "holding", "ordering"])
 
 
 def _daily_money(result: SimulationResult, products: list[Product],
@@ -65,7 +49,9 @@ def daily_rows(result: SimulationResult, products: list[Product],
 
 
 def _fulfilment_rate(units_sold: int, demand: int) -> float | None:
-    return units_sold / demand if demand > 0 else None
+    if demand > 0:
+        return units_sold / demand
+    return None
 
 
 def _product_measures(result: SimulationResult, money: _DailyMoney, product: Product,
@@ -95,25 +81,22 @@ def _product_measures(result: SimulationResult, money: _DailyMoney, product: Pro
 
 
 def _shop_measures(measures: list[Measures]) -> Measures:
-    def total(field: str) -> int:
-        return sum(getattr(item, field) for item in measures)
-
-    demand = total("demand")
-    units_sold = total("units_sold")
+    demand = sum(item.demand for item in measures)
+    units_sold = sum(item.units_sold for item in measures)
     return Measures(
-        revenue_cents=total("revenue_cents"),
-        cogs_cents=total("cogs_cents"),
-        gross_profit_cents=total("gross_profit_cents"),
-        holding_cost_cents=total("holding_cost_cents"),
-        ordering_cost_cents=total("ordering_cost_cents"),
-        operating_result_cents=total("operating_result_cents"),
+        revenue_cents=sum(item.revenue_cents for item in measures),
+        cogs_cents=sum(item.cogs_cents for item in measures),
+        gross_profit_cents=sum(item.gross_profit_cents for item in measures),
+        holding_cost_cents=sum(item.holding_cost_cents for item in measures),
+        ordering_cost_cents=sum(item.ordering_cost_cents for item in measures),
+        operating_result_cents=sum(item.operating_result_cents for item in measures),
         demand=demand,
         units_sold=units_sold,
-        lost_sales=total("lost_sales"),
+        lost_sales=sum(item.lost_sales for item in measures),
         fulfilment_rate=_fulfilment_rate(units_sold, demand),
-        final_stock=total("final_stock"),
-        final_inventory_value_cents=total("final_inventory_value_cents"),
-        outstanding_order_units=total("outstanding_order_units"),
+        final_stock=sum(item.final_stock for item in measures),
+        final_inventory_value_cents=sum(item.final_inventory_value_cents for item in measures),
+        outstanding_order_units=sum(item.outstanding_order_units for item in measures),
     )
 
 

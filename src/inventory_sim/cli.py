@@ -1,9 +1,7 @@
 import argparse
-import dataclasses
 import json
 import sqlite3
 import sys
-from collections.abc import Sequence
 
 import numpy as np
 
@@ -46,7 +44,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
+def parse_arguments(argv: list[str] | None) -> argparse.Namespace:
     """Parse the arguments and reject bad or reversed best-seller dates."""
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -67,7 +65,7 @@ def check_inputs(config: Config) -> ValidationResult:
         check_promotion(result, config.source_path, config.promotion)
     report = config.files.output_directory / VALIDATION_REPORT
     write_validation_report(result, report, relative_to=config.source_path.parent)
-    if result.ok:
+    if result.ok():
         print(f"validation passed, see {report}")
     else:
         print(f"validation failed with {len(result.issues)} issue(s), see {report}",
@@ -77,27 +75,39 @@ def check_inputs(config: Config) -> ValidationResult:
 
 def run_init_db(config: Config, args: argparse.Namespace, inputs: ValidationResult | None) -> None:
     """Create the database tables."""
-    with connect(config.files.database) as conn:
-        init_schema(conn)
+    conn = connect(config.files.database)
+    try:
+        with conn:
+            init_schema(conn)
+    finally:
+        conn.close()
 
 
 def run_import(config: Config, args: argparse.Namespace, inputs: ValidationResult | None) -> None:
     """Load the validated products and sales into the database."""
-    with connect(config.files.database) as conn:
-        init_schema(conn)
-        products = import_products(conn, inputs.products.values())
-        sales = import_sales(conn, inputs.sales)
+    conn = connect(config.files.database)
+    try:
+        # One transaction: the products and sales are stored together or not at all.
+        with conn:
+            init_schema(conn)
+            products = import_products(conn, list(inputs.products.values()))
+            sales = import_sales(conn, inputs.sales)
+    finally:
+        conn.close()
     print(f"imported {products} products and {sales} sales rows")
 
 
 def run_summary(config: Config, args: argparse.Namespace, inputs: ValidationResult | None) -> None:
     """Write historical_summary.csv and print the SQL summaries."""
     path = config.files.output_directory / "historical_summary.csv"
-    with connect(config.files.database) as conn:
+    conn = connect(config.files.database)
+    try:
         write_historical_summary(path, units_and_revenue_by_product(conn))
         categories = revenue_by_category(conn)
         sellers = best_sellers(conn, args.start_date, args.end_date)
         runs = simulation_run_summary(conn)
+    finally:
+        conn.close()
     print(f"wrote {path}")
     for row in categories:
         print(f"revenue {row.category}: {format_cents(row.revenue_cents)}")
@@ -111,32 +121,37 @@ def run_summary(config: Config, args: argparse.Namespace, inputs: ValidationResu
 
 
 def save_runs(conn: sqlite3.Connection, config: Config, runs: list[ScenarioRun]) -> list[ScenarioRun]:
-    """Store each run in the database and return the runs with their run ids."""
-    saved = []
+    """Store each run in the database, record its run id on the run, and return the runs."""
     for run in runs:
-        run_id = save_run(conn, scenario=run.scenario, policy_name=run.policy.name,
-                          policy_params=json.dumps(run.policy.params),
-                          seed=config.simulation.seed, days=config.simulation.days,
-                          config_json=config.to_json())
-        save_daily_results(conn, run_id, run.daily)
-        saved.append(dataclasses.replace(run, run_id=run_id))
-    return saved
+        run.run_id = save_run(conn, scenario=run.scenario, policy_name=run.policy.name,
+                              policy_params=json.dumps(run.policy.params()),
+                              seed=config.simulation.seed, days=config.simulation.days,
+                              config_json=config.to_json())
+        save_daily_results(conn, run.run_id, run.daily)
+    return runs
 
 
 def run_simulate(config: Config, args: argparse.Namespace, inputs: ValidationResult | None) -> None:
     """Simulate every scenario, store the runs and write the output files."""
-    products = sorted(inputs.products.values(), key=lambda product: product.product_id)
-    with connect(config.files.database) as conn:
-        sales = sorted(inputs.sales, key=lambda sale: (sale.sale_date, sale.product_id))
-        if stored_products(conn) != products or stored_sales(conn) != sales:
-            raise DatabaseMismatchError(
-                "the database does not match the input files; run import, or delete the "
-                "database file if the catalogue changed")
-        _, history = history_matrix(conn)
-        runs = run_scenarios(config, products, estimate_daily_means(history))
-        runs = save_runs(conn, config, runs)
-        categories = revenue_by_category(conn)
-        sellers = best_sellers(conn, args.start_date, args.end_date)
+    # Products and sales are named tuples that start with product_id and with
+    # (sale_date, product_id), so sorting them gives the order the database queries use.
+    products = sorted(inputs.products.values())
+    sales = sorted(inputs.sales)
+    conn = connect(config.files.database)
+    try:
+        # One transaction: all runs of this command are stored together or not at all.
+        with conn:
+            if stored_products(conn) != products or stored_sales(conn) != sales:
+                raise DatabaseMismatchError(
+                    "the database does not match the input files; run import, or delete the "
+                    "database file if the catalogue changed")
+            _, history = history_matrix(conn)
+            runs = run_scenarios(config, products, estimate_daily_means(history))
+            runs = save_runs(conn, config, runs)
+            categories = revenue_by_category(conn)
+            sellers = best_sellers(conn, args.start_date, args.end_date)
+    finally:
+        conn.close()
     output = config.files.output_directory
     write_daily_simulation(output / "daily_simulation.csv", runs)
     write_policy_comparison(output / "policy_comparison.csv", runs)
@@ -161,20 +176,22 @@ COMMANDS = {
 }
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> int:
     """Run one command and return the exit code."""
     args = parse_arguments(argv)
     # A Windows console may not be able to encode every product name. A replaced stream,
     # as in a notebook, may have no reconfigure method.
     for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
+        try:
             stream.reconfigure(errors="replace")
+        except AttributeError:
+            pass
     try:
         config = load_config(args.config)
         inputs = None
         if args.command in VALIDATED_COMMANDS:
             inputs = check_inputs(config)
-            if not inputs.ok:
+            if not inputs.ok():
                 return EXIT_VALIDATION_FAILED
         if args.command != "validate":
             COMMANDS[args.command](config, args, inputs)

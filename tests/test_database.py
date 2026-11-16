@@ -1,4 +1,3 @@
-import dataclasses
 import sqlite3
 from datetime import date
 
@@ -18,25 +17,28 @@ def columns(conn, table):
 
 
 def test_schema_creates_the_four_related_tables(tmp_path):
-    with connect(tmp_path / "nested" / "inventory.sqlite") as conn:
-        init_schema(conn)
-        init_schema(conn)
-        tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    conn = connect(tmp_path / "nested" / "inventory.sqlite")
+    init_schema(conn)
+    init_schema(conn)
+    tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    conn.close()
     assert {"products", "historical_sales", "simulation_runs", "daily_results"} <= tables
 
 
 def test_runs_record_scenario_policy_parameters_seed_and_configuration(tmp_path):
-    with connect(tmp_path / "inventory.sqlite") as conn:
-        init_schema(conn)
-        assert {"scenario", "policy_name", "policy_params", "seed", "days",
-                "config_json"} <= columns(conn, "simulation_runs")
+    conn = connect(tmp_path / "inventory.sqlite")
+    init_schema(conn)
+    found = columns(conn, "simulation_runs")
+    conn.close()
+    assert {"scenario", "policy_name", "policy_params", "seed", "days", "config_json"} <= found
 
 
 @pytest.fixture
 def conn(tmp_path):
-    with connect(tmp_path / "inventory.sqlite") as connection:
-        init_schema(connection)
-        yield connection
+    connection = connect(tmp_path / "inventory.sqlite")
+    init_schema(connection)
+    yield connection
+    connection.close()
 
 
 def count(conn, table):
@@ -54,7 +56,7 @@ def test_importing_twice_does_not_duplicate_rows(conn):
 def test_a_conflicting_record_is_updated_from_the_file(conn):
     import_products(conn, [PEN])
     import_sales(conn, [SaleRecord(date(2026, 1, 1), "P1", 3)])
-    import_products(conn, [dataclasses.replace(PEN, selling_price_cents=300)])
+    import_products(conn, [PEN._replace(selling_price_cents=300)])
     import_sales(conn, [SaleRecord(date(2026, 1, 1), "P1", 7)])
     assert conn.execute("SELECT selling_price_cents FROM products").fetchone()[0] == 300
     assert conn.execute("SELECT units_sold FROM historical_sales").fetchone()[0] == 7
@@ -94,11 +96,13 @@ def test_daily_results_are_stored_under_their_run(conn):
 
 def test_a_failed_transaction_leaves_no_rows(tmp_path):
     path = tmp_path / "inventory.sqlite"
-    with connect(path) as connection:
-        init_schema(connection)
+    connection = connect(path)
+    init_schema(connection)
     with pytest.raises(sqlite3.IntegrityError):
-        with connect(path) as connection:
+        with connection:
             import_products(connection, [PEN])
             import_sales(connection, [SaleRecord(date(2026, 1, 1), "NOPE", 3)])
-    with connect(path) as connection:
-        assert count(connection, "products") == 0
+    connection.close()
+    connection = connect(path)
+    assert count(connection, "products") == 0
+    connection.close()

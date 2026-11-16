@@ -1,7 +1,5 @@
 import csv
-import dataclasses
 import os
-from collections.abc import Iterable
 from pathlib import Path
 
 from inventory_sim.config import Config
@@ -46,7 +44,7 @@ def write_validation_report(result: ValidationResult, path: Path, relative_to: P
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="\n") as stream:
         stream.write("INPUT VALIDATION REPORT\n")
-        stream.write(f"Status: {'PASS' if result.ok else 'FAIL'}\n")
+        stream.write(f"Status: {'PASS' if result.ok() else 'FAIL'}\n")
         if result.products_path is not None:
             stream.write(f"Products file: {_display_path(result.products_path, relative_to)}\n")
         if result.sales_path is not None:
@@ -57,7 +55,7 @@ def write_validation_report(result: ValidationResult, path: Path, relative_to: P
         else:
             stream.write("Sales file not checked because the catalogue is invalid\n")
         stream.write(f"Issues: {len(result.issues)}\n\n")
-        if result.ok:
+        if result.ok():
             stream.write("All input checks passed.\n")
         else:
             stream.write("Validation failed. Do not import or simulate these inputs.\n")
@@ -68,7 +66,7 @@ def write_validation_report(result: ValidationResult, path: Path, relative_to: P
                 stream.write(f"- {location}: {item.message}\n")
 
 
-def _write_csv(path: Path, header: list[str], rows: Iterable[list[object]]) -> None:
+def _write_csv(path: Path, header: list[str], rows: list[list[object]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")
@@ -76,15 +74,15 @@ def _write_csv(path: Path, header: list[str], rows: Iterable[list[object]]) -> N
         writer.writerows(rows)
 
 
-def write_historical_summary(path: Path, rows: Iterable[ProductSalesRow]) -> None:
+def write_historical_summary(path: Path, rows: list[ProductSalesRow]) -> None:
     """Write historical_summary.csv in the layout of the checks file."""
     _write_csv(
         path,
         ["product_id", "days", "units_sold", "mean_daily_units", "revenue",
          "cost_of_goods_sold", "gross_profit"],
-        ([row.product_id, row.days, row.units_sold, f"{row.mean_daily_units:.8f}",
+        [[row.product_id, row.days, row.units_sold, f"{row.mean_daily_units:.8f}",
           format_cents(row.revenue_cents), format_cents(row.cogs_cents),
-          format_cents(row.revenue_cents - row.cogs_cents)] for row in rows))
+          format_cents(row.revenue_cents - row.cogs_cents)] for row in rows])
 
 
 def write_daily_simulation(path: Path, runs: list[ScenarioRun]) -> None:
@@ -94,11 +92,11 @@ def write_daily_simulation(path: Path, runs: list[ScenarioRun]) -> None:
         ["run_id", "scenario", "policy", "day", "product_id", "opening_stock", "arrivals", "demand",
          "units_sold", "lost_sales", "closing_stock", "order_quantity", "revenue", "cogs",
          "holding_cost", "ordering_cost"],
-        ([_run_id_cell(run), run.scenario, run.policy.name, row.day, row.product_id, row.opening_stock,
+        [[_run_id_cell(run), run.scenario, run.policy.name, row.day, row.product_id, row.opening_stock,
           row.arrivals, row.demand, row.units_sold, row.lost_sales, row.closing_stock,
           row.order_quantity, format_cents(row.revenue_cents), format_cents(row.cogs_cents),
           format_cents(row.holding_cost_cents), format_cents(row.ordering_cost_cents)]
-         for run in runs for row in run.daily))
+         for run in runs for row in run.daily])
 
 
 def _run_id_cell(run: ScenarioRun) -> int | str:
@@ -124,10 +122,24 @@ def _comparison_row(run_id: int | str, scenario: str, policy: str, key: str,
 
 
 def _difference(promoted: ScenarioRun, base: ScenarioRun) -> Measures:
+    """The shop totals of the promoted run minus those of the baseline run."""
     after, before = promoted.measures[SHOP_KEY], base.measures[SHOP_KEY]
-    changes = {field.name: getattr(after, field.name) - getattr(before, field.name)
-               for field in dataclasses.fields(Measures) if field.name != "fulfilment_rate"}
-    return Measures(**changes, fulfilment_rate=None)
+    return Measures(
+        revenue_cents=after.revenue_cents - before.revenue_cents,
+        cogs_cents=after.cogs_cents - before.cogs_cents,
+        gross_profit_cents=after.gross_profit_cents - before.gross_profit_cents,
+        holding_cost_cents=after.holding_cost_cents - before.holding_cost_cents,
+        ordering_cost_cents=after.ordering_cost_cents - before.ordering_cost_cents,
+        operating_result_cents=after.operating_result_cents - before.operating_result_cents,
+        demand=after.demand - before.demand,
+        units_sold=after.units_sold - before.units_sold,
+        lost_sales=after.lost_sales - before.lost_sales,
+        fulfilment_rate=None,
+        final_stock=after.final_stock - before.final_stock,
+        final_inventory_value_cents=(after.final_inventory_value_cents
+                                     - before.final_inventory_value_cents),
+        outstanding_order_units=after.outstanding_order_units - before.outstanding_order_units,
+    )
 
 
 def write_policy_comparison(path: Path, runs: list[ScenarioRun]) -> None:
@@ -148,13 +160,16 @@ def write_policy_comparison(path: Path, runs: list[ScenarioRun]) -> None:
         rows)
 
 
+def _operating_result(run: ScenarioRun) -> int:
+    return run.measures[SHOP_KEY].operating_result_cents
+
+
 def recommendation(runs: list[ScenarioRun]) -> str:
     """The policy with the higher shop operating result, or a tie, with its supporting costs."""
     scenario = runs[0].scenario
-    best, other = sorted(runs, key=lambda run: run.measures[SHOP_KEY].operating_result_cents,
-                         reverse=True)[:2]
-    best_result = best.measures[SHOP_KEY].operating_result_cents
-    gap = best_result - other.measures[SHOP_KEY].operating_result_cents
+    best, other = sorted(runs, key=_operating_result, reverse=True)[:2]
+    best_result = _operating_result(best)
+    gap = best_result - _operating_result(other)
     if gap == 0:
         verdict = f"both policies have the same operating result ({format_cents(best_result)} EUR)."
     else:
@@ -177,7 +192,7 @@ def _scenarios(runs: list[ScenarioRun]) -> dict[str, list[ScenarioRun]]:
 
 def _policy_block(run: ScenarioRun) -> list[str]:
     m = run.measures[SHOP_KEY]
-    params = ", ".join(f"{name}={value}" for name, value in run.policy.params.items())
+    params = ", ".join(f"{name}={value}" for name, value in run.policy.params().items())
     return [
         f"Policy: {run.policy.name} ({params})",
         f"  Run id: {'n/a' if run.run_id is None else run.run_id}",
@@ -212,8 +227,8 @@ def _promotion_effect(grouped: dict[str, list[ScenarioRun]]) -> list[str]:
 
 
 def write_report(path: Path, config: Config, runs: list[ScenarioRun], *,
-                 numpy_version: str, category_revenue: Iterable[CategoryRevenueRow],
-                 best_sellers: Iterable[BestSellerRow]) -> None:
+                 numpy_version: str, category_revenue: list[CategoryRevenueRow],
+                 best_sellers: list[BestSellerRow]) -> None:
     """Write report.txt with the setup, results per scenario, recommendation and caveats."""
     grouped = _scenarios(runs)
     costs, policies = config.costs, config.policies

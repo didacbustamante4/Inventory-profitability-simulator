@@ -65,5 +65,5 @@ def test_numpy_integers_are_stored_as_plain_ints():
 def test_params_and_name_describe_each_policy():
     assert FixedQuantityPolicy(20, 40).name == "fixed_quantity"
     assert OrderUpToPolicy(20, 60).name == "order_up_to"
-    assert FixedQuantityPolicy(threshold=20, quantity=40).params == {"threshold": 20, "quantity": 40}
-    assert OrderUpToPolicy(threshold=20, target=60).params == {"threshold": 20, "target": 60}
+    assert FixedQuantityPolicy(threshold=20, quantity=40).params() == {"threshold": 20, "quantity": 40}
+    assert OrderUpToPolicy(threshold=20, target=60).params() == {"threshold": 20, "target": 60}

@@ -26,9 +26,10 @@ SALES = [
 
 @pytest.fixture
 def conn(tmp_path):
-    with connect(tmp_path / "inventory.sqlite") as connection:
-        init_schema(connection)
-        yield connection
+    connection = connect(tmp_path / "inventory.sqlite")
+    init_schema(connection)
+    yield connection
+    connection.close()
 
 
 @pytest.fixture

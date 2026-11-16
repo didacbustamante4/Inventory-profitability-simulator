@@ -31,7 +31,7 @@ Data flows one way: configuration and CSV files are validated, imported into SQL
 
 ## Inheritance
 
-`ReplenishmentPolicy` is an abstract base class. It stores the threshold and provides `needs_order`, which is true when stock is strictly below the threshold. The two subclasses differ only in how much they order:
+`ReplenishmentPolicy` is the base class. It stores the threshold and provides `needs_order`, which is true when stock is strictly below the threshold. Its own `order_quantity` never orders; each subclass calls `super().__init__` for the shared threshold and overrides `params` and `order_quantity`. The two subclasses differ only in how much they order:
 
 - `FixedQuantityPolicy` orders a fixed quantity.
 - `OrderUpToPolicy` orders the difference between a target and the current stock.
@@ -43,8 +43,9 @@ The engine receives a list of policies and calls `order_quantity(stock)` on each
 - **Dictionaries** hold records looked up by key: the validated products by `product_id`, and the measures of a run by `product_id` plus one entry for the whole shop.
 - **Sets** are used where only uniqueness matters: the product ids and the product-date pairs already seen, to detect duplicates, and the dates each product has, to detect missing days.
 - **Lists** hold ordered collections that are built up: validation issues, sales records, daily result rows and runs.
-- **Tuples** hold fixed constants such as the required column names, and named tuples carry database rows so that code refers to `row.units_sold` instead of a position.
-- **Frozen dataclasses** hold values that must not change after validation: products, sale records and every configuration section.
+- **Tuples** hold fixed constants such as the required column names.
+- **Named tuples** (`collections.namedtuple`) hold values that must not change after validation, and let code refer to `row.units_sold` instead of a position: products, sale records, database rows, measures and every configuration section.
+- **Classes** hold state that changes or has behaviour: the validation result collects issues, a scenario run receives its run id when it is saved, and the policies decide orders.
 - **NumPy arrays** shaped (days, products) hold demand and every simulated quantity, so sales, stock and costs for all products are computed at once.
 
 ## Money

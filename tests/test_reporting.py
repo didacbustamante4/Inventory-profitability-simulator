@@ -1,5 +1,4 @@
 import csv
-import dataclasses
 import re
 
 import numpy as np
@@ -10,7 +9,7 @@ from inventory_sim.money import format_cents
 from inventory_sim.reporting import (ASSUMPTIONS, LIMITATIONS, recommendation,
                                      write_daily_simulation, write_historical_summary,
                                      write_policy_comparison, write_report)
-from inventory_sim.scenarios import run_scenarios
+from inventory_sim.scenarios import ScenarioRun, run_scenarios
 
 DAILY_HEADER = ("run_id,scenario,policy,day,product_id,opening_stock,arrivals,demand,units_sold,"
                 "lost_sales,closing_stock,order_quantity,revenue,cogs,holding_cost,"
@@ -95,8 +94,8 @@ def test_historical_summary_matches_the_supplied_checks(repo, tmp_path):
 
 
 def with_shop_result(run, cents):
-    shop = dataclasses.replace(run.measures[SHOP_KEY], operating_result_cents=cents)
-    return dataclasses.replace(run, measures={**run.measures, SHOP_KEY: shop})
+    shop = run.measures[SHOP_KEY]._replace(operating_result_cents=cents)
+    return ScenarioRun(run.scenario, run.policy, run.daily, {**run.measures, SHOP_KEY: shop})
 
 
 def evidence(run):
@@ -168,7 +167,8 @@ def test_writing_twice_replaces_the_file(repo, catalogue_and_means, tmp_path):
 
 def test_run_ids_are_written_when_known(repo, catalogue_and_means, tmp_path):
     _, runs = build_runs(repo, catalogue_and_means)
-    runs = [dataclasses.replace(run, run_id=index + 1) for index, run in enumerate(runs)]
+    for index, run in enumerate(runs):
+        run.run_id = index + 1
     write_policy_comparison(tmp_path / "comparison.csv", runs)
     ids = {row["run_id"] for row in csv.DictReader(read_lines(tmp_path / "comparison.csv"))}
     assert ids == {"1", "2"}

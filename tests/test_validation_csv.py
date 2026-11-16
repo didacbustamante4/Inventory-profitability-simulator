@@ -48,7 +48,7 @@ def test_missing_or_duplicate_headers_are_rejected(repo, kind, csv_file):
     for header in (kind.header[:-1], (*kind.header, kind.header[0])):
         write_csv(csv_file, [], header)
         result = kind.read(repo, csv_file)
-        assert not result.ok
+        assert not result.ok()
         assert result.issues[0].row == 1
 
 
@@ -56,20 +56,20 @@ def test_wrong_row_width_is_rejected(repo, kind, csv_file):
     for row in (kind.valid_row[:-1], [*kind.valid_row, "unexpected"]):
         write_csv(csv_file, [row], kind.header)
         result = kind.read(repo, csv_file)
-        assert not result.ok
+        assert not result.ok()
         assert result.issues[0].row == 2
 
 
 def test_empty_file_and_header_only_file_are_rejected(repo, kind, csv_file):
     csv_file.write_text("", encoding="utf-8")
-    assert not kind.read(repo, csv_file).ok
+    assert not kind.read(repo, csv_file).ok()
     write_csv(csv_file, [], kind.header)
-    assert not kind.read(repo, csv_file).ok
+    assert not kind.read(repo, csv_file).ok()
 
 
 def test_missing_file_becomes_a_validation_issue(repo, kind, csv_file):
     result = kind.read(repo, csv_file)
-    assert not result.ok
+    assert not result.ok()
     assert result.issues[0].file == str(csv_file)
     assert "Cannot read" in result.issues[0].message
 
