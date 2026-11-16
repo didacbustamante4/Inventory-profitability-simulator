@@ -19,7 +19,7 @@ def promotion_demand(baseline: np.ndarray, means: np.ndarray, product_mask: np.n
     demand = baseline.copy()
     promoted = demand[rows, product_mask]
     if multiplier >= 1:
-        extra_means = (multiplier - 1) * np.asarray(means, dtype=float)[product_mask]
+        extra_means = (multiplier - 1) * np.array(means, dtype=float)[product_mask]
         promoted = promoted + rng.poisson(extra_means, size=promoted.shape)
     else:
         promoted = rng.binomial(promoted, multiplier)
@@ -31,8 +31,9 @@ def promotion_prices(selling_price_cents: np.ndarray, days: int, product_mask: n
                      settings: PromotionSettings) -> np.ndarray:
     """Prices shaped (days, products), discounted to whole cents on promoted days and products."""
     rows = slice(settings.start_day - 1, settings.end_day)
-    base = np.asarray(selling_price_cents, dtype=np.int64)
-    prices = np.tile(base, (days, 1))
+    base = np.array(selling_price_cents, dtype=np.int64)
+    # Broadcasting repeats the one row of prices on every day.
+    prices = np.zeros((days, base.size), dtype=np.int64) + base
     prices[rows, product_mask] = [discounted_cents(int(price), settings.discount_fraction)
                                   for price in base[product_mask]]
     return prices

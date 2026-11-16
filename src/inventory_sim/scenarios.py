@@ -1,5 +1,3 @@
-from dataclasses import dataclass
-
 import numpy as np
 
 from inventory_sim.config import Config
@@ -14,15 +12,20 @@ BASELINE = "baseline"
 PROMOTION = "promotion"
 
 
-@dataclass(frozen=True)
 class ScenarioRun:
-    """One scenario simulated under one policy."""
+    """One scenario simulated under one policy. run_id is None until the run is saved."""
 
-    scenario: str
-    policy: ReplenishmentPolicy
-    daily: list[DailyResultRow]
-    measures: dict[str, Measures]
-    run_id: int | None = None
+    def __init__(self, scenario: str, policy: ReplenishmentPolicy,
+                 daily: list[DailyResultRow], measures: dict[str, Measures],
+                 run_id: int | None = None) -> None:
+        self.scenario = scenario
+        self.policy = policy
+        self.daily = daily
+        self.measures = measures
+        self.run_id = run_id
+
+    def __repr__(self) -> str:
+        return f"ScenarioRun({self.scenario!r}, {self.policy!r}, run_id={self.run_id})"
 
 
 def _run_policies(config: Config, products: list[Product], scenario: str, demand: np.ndarray,
