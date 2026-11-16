@@ -1,85 +1,33 @@
-from dataclasses import dataclass
-from datetime import date
-from typing import NamedTuple
+from collections import namedtuple
 
 MAX_UNITS = 1_000_000
 SHOP_KEY = "SHOP"
 
+# A row of products.csv, with money in integer cents.
+Product = namedtuple("Product", ["product_id", "name", "category", "purchase_cost_cents",
+                                 "selling_price_cents", "initial_stock"])
 
-@dataclass(frozen=True)
-class Product:
-    """A row of products.csv, with money in integer cents."""
+# A row of historical_sales.csv; sale_date is a datetime.date.
+SaleRecord = namedtuple("SaleRecord", ["sale_date", "product_id", "units_sold"])
 
-    product_id: str
-    name: str
-    category: str
-    purchase_cost_cents: int
-    selling_price_cents: int
-    initial_stock: int
+# A row of daily_results for one day and product, without its run_id.
+DailyResultRow = namedtuple("DailyResultRow", [
+    "day", "product_id", "opening_stock", "arrivals", "demand", "units_sold", "lost_sales",
+    "closing_stock", "order_quantity", "revenue_cents", "cogs_cents", "holding_cost_cents",
+    "ordering_cost_cents"])
 
+# Historical units sold and revenue of one product.
+ProductSalesRow = namedtuple("ProductSalesRow", ["product_id", "days", "units_sold",
+                                                 "mean_daily_units", "revenue_cents",
+                                                 "cogs_cents"])
 
-@dataclass(frozen=True)
-class SaleRecord:
-    """A row of historical_sales.csv."""
+# Historical revenue of one category.
+CategoryRevenueRow = namedtuple("CategoryRevenueRow", ["category", "revenue_cents"])
 
-    sale_date: date
-    product_id: str
-    units_sold: int
+# Units sold of one product in a date range.
+BestSellerRow = namedtuple("BestSellerRow", ["product_id", "name", "units_sold"])
 
-
-class DailyResultRow(NamedTuple):
-    """A row of daily_results for one day and product, without its run_id."""
-
-    day: int
-    product_id: str
-    opening_stock: int
-    arrivals: int
-    demand: int
-    units_sold: int
-    lost_sales: int
-    closing_stock: int
-    order_quantity: int
-    revenue_cents: int
-    cogs_cents: int
-    holding_cost_cents: int
-    ordering_cost_cents: int
-
-
-class ProductSalesRow(NamedTuple):
-    """Historical units sold and revenue of one product."""
-
-    product_id: str
-    days: int
-    units_sold: int
-    mean_daily_units: float
-    revenue_cents: int
-    cogs_cents: int
-
-
-class CategoryRevenueRow(NamedTuple):
-    """Historical revenue of one category."""
-
-    category: str
-    revenue_cents: int
-
-
-class BestSellerRow(NamedTuple):
-    """Units sold of one product in a date range."""
-
-    product_id: str
-    name: str
-    units_sold: int
-
-
-class RunSummaryRow(NamedTuple):
-    """One saved simulation run with its headline totals."""
-
-    run_id: int
-    scenario: str
-    policy_name: str
-    seed: int
-    days: int
-    units_sold: int
-    lost_sales: int
-    revenue_cents: int
-    operating_result_cents: int
+# One saved simulation run with its headline totals.
+RunSummaryRow = namedtuple("RunSummaryRow", ["run_id", "scenario", "policy_name", "seed", "days",
+                                             "units_sold", "lost_sales", "revenue_cents",
+                                             "operating_result_cents"])

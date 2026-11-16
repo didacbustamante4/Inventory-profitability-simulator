@@ -1,31 +1,30 @@
 import sqlite3
-from collections.abc import Iterable, Iterator
-from contextlib import contextmanager
-from importlib import resources
 from pathlib import Path
 
 from inventory_sim.models import DailyResultRow, Product, SaleRecord
 
+SCHEMA_FILE = Path(__file__).parent / "schema.sql"
 
-@contextmanager
-def connect(db_path: Path) -> Iterator[sqlite3.Connection]:
-    """Open a connection that commits on success and drops uncommitted work on error."""
+
+def connect(db_path: Path) -> sqlite3.Connection:
+    """Open the database with foreign keys enforced, creating its folder if needed.
+
+    The caller groups its changes in a transaction with `with conn:`, which commits when
+    the block succeeds and rolls back when it raises, and closes the connection at the end.
+    """
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path)
     conn.execute("PRAGMA foreign_keys = ON")
-    try:
-        yield conn
-        conn.commit()
-    finally:
-        conn.close()
+    return conn
 
 
 def init_schema(conn: sqlite3.Connection) -> None:
     """Create all tables from schema.sql."""
-    conn.executescript(resources.files("inventory_sim").joinpath("schema.sql").read_text("utf-8"))
+    with open(SCHEMA_FILE, encoding="utf-8") as stream:
+        conn.executescript(stream.read())
 
 
-def import_products(conn: sqlite3.Connection, products: Iterable[Product]) -> int:
+def import_products(conn: sqlite3.Connection, products: list[Product]) -> int:
     """Insert products, updating rows with the same product_id, and return the rows stored."""
     rows = [(p.product_id, p.name, p.category, p.purchase_cost_cents, p.selling_price_cents,
              p.initial_stock) for p in products]
@@ -46,7 +45,7 @@ def import_products(conn: sqlite3.Connection, products: Iterable[Product]) -> in
     return len(rows)
 
 
-def import_sales(conn: sqlite3.Connection, sales: Iterable[SaleRecord]) -> int:
+def import_sales(conn: sqlite3.Connection, sales: list[SaleRecord]) -> int:
     """Make the stored sales equal the given sales and return how many there are."""
     rows = [(s.sale_date.isoformat(), s.product_id, s.units_sold) for s in sales]
     conn.executemany(
@@ -78,7 +77,7 @@ def save_run(conn: sqlite3.Connection, *, scenario: str, policy_name: str, polic
     return cursor.lastrowid
 
 
-def save_daily_results(conn: sqlite3.Connection, run_id: int, rows: Iterable[DailyResultRow]) -> None:
+def save_daily_results(conn: sqlite3.Connection, run_id: int, rows: list[DailyResultRow]) -> None:
     """Insert the daily_results rows of one run."""
     conn.executemany(
         """
