@@ -43,14 +43,14 @@ def read_rows(products, sales, rows, header=SALES_COLUMNS) -> ValidationResult:
     write_sales(sales, rows, header)
     result = ValidationResult()
     read_products(products, result)
-    assert result.ok, result.issues
+    assert result.ok(), result.issues
     read_sales(sales, result)
     return result
 
 
 def test_complete_supplied_inputs(repo, products):
     result = validate_inputs(products, repo / "data" / "historical_sales.csv")
-    assert result.ok, result.issues
+    assert result.ok(), result.issues
     assert len(result.products) == 8
     assert len(result.sales) == 720
     assert result.sales[0].sale_date == date(2026, 1, 1)
@@ -66,7 +66,7 @@ def test_complete_supplied_inputs(repo, products):
 def test_each_supplied_invalid_sales_file_fails(repo, products, filename, expected_message):
     path = repo / "validation" / filename
     result = validate_inputs(products, path)
-    assert not result.ok
+    assert not result.ok()
     assert any(expected_message in i.message for i in result.issues)
     assert all(i.file == str(path) for i in result.issues)
 
@@ -84,14 +84,14 @@ def test_rejected_row_is_not_also_reported_as_missing(repo, products):
 
 def test_duplicate_row_does_not_inflate_parsed_sales(repo, products):
     result = validate_inputs(products, repo / "validation" / "sales_duplicate_pair.csv")
-    assert not result.ok
+    assert not result.ok()
     assert len(result.sales) == 720
     assert any(i.row == 722 for i in result.issues)
 
 
 def test_invalid_catalogue_stops_before_sales_checks(repo, sales):
     result = validate_inputs(repo / "validation" / "products_zero_cost.csv", sales)
-    assert not result.ok
+    assert not result.ok()
     assert result.sales == []
     assert len(result.issues) == 1
     assert "purchase_cost" in result.issues[0].message
@@ -100,7 +100,7 @@ def test_invalid_catalogue_stops_before_sales_checks(repo, sales):
 def test_zero_sales_on_every_day_are_valid(products, sales):
     write_sales(sales, full_rows())
     result = validate_inputs(products, sales)
-    assert result.ok, result.issues
+    assert result.ok(), result.issues
     assert len(result.sales) == 240
     assert sum(s.units_sold for s in result.sales) == 0
 
@@ -108,14 +108,14 @@ def test_zero_sales_on_every_day_are_valid(products, sales):
 def test_twenty_nine_days_are_rejected(products, sales):
     write_sales(sales, full_rows(days=29))
     result = validate_inputs(products, sales)
-    assert not result.ok
+    assert not result.ok()
     assert any("at least 30" in i.message for i in result.issues)
 
 
 def test_a_day_missing_for_every_product_is_detected(products, sales):
     write_sales(sales, [row for row in full_rows() if row[0] != "2026-01-15"])
     result = validate_inputs(products, sales)
-    assert not result.ok
+    assert not result.ok()
     incomplete = [i for i in result.issues if "Incomplete history" in i.message]
     assert len(incomplete) == 8
     assert all("2026-01-15" in i.message for i in incomplete)
@@ -128,14 +128,14 @@ def test_thirty_days_each_in_different_windows_are_rejected(products, sales):
             row[0] = (date.fromisoformat(row[0]) + timedelta(days=1)).isoformat()
     write_sales(sales, rows)
     result = validate_inputs(products, sales)
-    assert not result.ok
+    assert not result.ok()
     assert any("Incomplete history" in i.message for i in result.issues)
 
 
 def test_product_with_no_history_is_detected(products, sales):
     write_sales(sales, full_rows(product_ids=PRODUCT_IDS[:-1]))
     result = validate_inputs(products, sales)
-    assert not result.ok
+    assert not result.ok()
     assert any("'P008'" in i.message and "30 missing" in i.message for i in result.issues)
 
 
@@ -143,7 +143,7 @@ def test_product_with_no_history_is_detected(products, sales):
                                    "2026-13-01"])
 def test_dates_require_the_exact_iso_calendar_format(products, sales, value):
     result = read_rows(products, sales, [[value, "P001", "3"]])
-    assert not result.ok
+    assert not result.ok()
     assert result.sales == []
     assert "YYYY-MM-DD" in result.issues[0].message
 
@@ -151,7 +151,7 @@ def test_dates_require_the_exact_iso_calendar_format(products, sales, value):
 @pytest.mark.parametrize("value", ["-1", "2.0", "1.5", "True", "1_000"])
 def test_quantities_must_be_non_negative_integers(products, sales, value):
     result = read_rows(products, sales, [["2026-01-01", "P001", value]])
-    assert not result.ok
+    assert not result.ok()
     assert result.sales == []
     assert "units_sold" in result.issues[0].message
 
@@ -161,7 +161,7 @@ def test_missing_values_are_rejected(products, sales, column):
     row = ["2026-01-01", "P001", "3"]
     row[column] = " "
     result = read_rows(products, sales, [row])
-    assert not result.ok
+    assert not result.ok()
     assert SALES_COLUMNS[column] in result.issues[0].message
 
 
@@ -170,7 +170,7 @@ def test_a_duplicate_after_an_invalid_quantity_still_fails(products, sales):
         ["2026-01-01", "P001", "-1"],
         ["2026-01-01", "P001", "3"],
     ])
-    assert not result.ok
+    assert not result.ok()
     assert any(i.row == 3 and "Duplicate" in i.message for i in result.issues)
 
 
@@ -219,7 +219,7 @@ def test_quantities_above_the_limit_are_rejected(products, sales, value):
 
 def test_quantity_at_the_limit_is_accepted(products, sales):
     result = read_rows(products, sales, [["2026-01-01", "P001", "1000000"]])
-    assert result.ok, result.issues
+    assert result.ok(), result.issues
     assert result.sales[0].units_sold == 1_000_000
 
 
@@ -246,7 +246,7 @@ def test_promotion_settings_are_checked_against_the_catalogue(repo, products, pr
     settings = PromotionSettings(product_ids, 15, 30, discount, 1.5)
     check_promotion(result, repo / "config" / "x.toml", settings)
     if expected is None:
-        assert result.ok, result.issues
+        assert result.ok(), result.issues
     else:
         assert len(result.issues) == 1
         assert expected in result.issues[0].message
@@ -255,5 +255,5 @@ def test_promotion_settings_are_checked_against_the_catalogue(repo, products, pr
 
 def test_a_quantity_with_thousands_of_leading_zeros_is_read_by_value(products, sales):
     result = read_rows(products, sales, [["2026-01-01", "P001", "0" * 5000 + "5"]])
-    assert result.ok, result.issues
+    assert result.ok(), result.issues
     assert result.sales[0].units_sold == 5

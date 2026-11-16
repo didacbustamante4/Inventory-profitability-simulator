@@ -29,7 +29,7 @@ def with_value(column, value):
 
 def test_supplied_valid_catalogue(repo):
     result = check(repo / "data" / "products.csv")
-    assert result.ok, result.issues
+    assert result.ok(), result.issues
     assert len(result.products) == 8
     assert sum(p.initial_stock for p in result.products.values()) == 270
     notebook = result.products["P001"]
@@ -42,7 +42,7 @@ def test_supplied_valid_catalogue(repo):
 def test_supplied_zero_cost_reports_file_row_and_column(repo):
     path = repo / "validation" / "products_zero_cost.csv"
     result = check(path)
-    assert not result.ok
+    assert not result.ok()
     assert "P001" not in result.products
     assert any(
         issue.file == str(path) and issue.row == 2 and "purchase_cost" in issue.message
@@ -53,7 +53,7 @@ def test_supplied_zero_cost_reports_file_row_and_column(repo):
 def test_duplicate_ids_are_rejected(catalogue):
     write_catalogue(catalogue, [VALID_ROW, with_value("name", "Other name")])
     result = check(catalogue)
-    assert not result.ok
+    assert not result.ok()
     assert len(result.products) == 1
     assert result.products["P001"].name == "Notebook"
     assert any(i.row == 3 and "Duplicate" in i.message for i in result.issues)
@@ -62,7 +62,7 @@ def test_duplicate_ids_are_rejected(catalogue):
 def test_invalid_first_row_still_reserves_its_identifier(catalogue):
     write_catalogue(catalogue, [with_value("purchase_cost", ""), VALID_ROW])
     result = check(catalogue)
-    assert not result.ok
+    assert not result.ok()
     assert any(i.row == 3 and "Duplicate" in i.message for i in result.issues)
 
 
@@ -70,7 +70,7 @@ def test_invalid_first_row_still_reserves_its_identifier(catalogue):
 def test_stock_must_be_a_non_negative_integer(catalogue, stock):
     write_catalogue(catalogue, [with_value("initial_stock", stock)])
     result = check(catalogue)
-    assert not result.ok
+    assert not result.ok()
     assert not result.products
     assert "initial_stock" in result.issues[0].message
 
@@ -80,7 +80,7 @@ def test_stock_must_be_a_non_negative_integer(catalogue, stock):
 def test_money_must_be_positive_finite_and_representable_in_cents(catalogue, column, money):
     write_catalogue(catalogue, [with_value(column, money)])
     result = check(catalogue)
-    assert not result.ok
+    assert not result.ok()
     assert not result.products
     assert column in result.issues[0].message
 
@@ -88,7 +88,7 @@ def test_money_must_be_positive_finite_and_representable_in_cents(catalogue, col
 def test_zero_stock_and_half_up_rounding_are_supported(catalogue):
     write_catalogue(catalogue, [["P001", "Notebook", "Stationery", "1.235", "2.505", "0"]])
     result = check(catalogue)
-    assert result.ok, result.issues
+    assert result.ok(), result.issues
     product = result.products["P001"]
     assert product.initial_stock == 0
     assert product.purchase_cost_cents == 124
@@ -99,7 +99,7 @@ def test_zero_stock_and_half_up_rounding_are_supported(catalogue):
 def test_missing_values_are_reported(catalogue, column):
     write_catalogue(catalogue, [with_value(column, " ")])
     result = check(catalogue)
-    assert not result.ok
+    assert not result.ok()
     assert column in result.issues[0].message
 
 
@@ -109,7 +109,7 @@ def test_valid_rows_are_kept_while_errors_are_collected(catalogue):
         ["P002", "Pen", "Stationery", "0.30", "0.80", "0"],
     ])
     result = check(catalogue)
-    assert not result.ok
+    assert not result.ok()
     assert set(result.products) == {"P002"}
     assert result.issues[0].row == 2
 
@@ -118,7 +118,7 @@ def test_bom_and_extra_named_columns_are_supported(catalogue):
     write_catalogue(catalogue, [[*VALID_ROW, "optional"]], (*PRODUCT_COLUMNS, "notes"))
     catalogue.write_bytes(b"\xef\xbb\xbf" + catalogue.read_bytes())
     result = check(catalogue)
-    assert result.ok, result.issues
+    assert result.ok(), result.issues
     assert len(result.products) == 1
 
 
@@ -146,7 +146,7 @@ def test_values_at_the_limits_are_accepted(catalogue):
     write_catalogue(catalogue, [["P001", "Notebook", "Stationery", "999999.99", "1000000.00",
                                  "1000000"]])
     result = check(catalogue)
-    assert result.ok, result.issues
+    assert result.ok(), result.issues
     assert result.products["P001"].selling_price_cents == 100_000_000
     assert result.products["P001"].initial_stock == 1_000_000
 

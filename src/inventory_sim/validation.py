@@ -1,8 +1,6 @@
 import csv
 import re
-from collections.abc import Iterator
-from dataclasses import dataclass, field
-from functools import partial
+from collections import namedtuple
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -14,31 +12,25 @@ PRODUCT_COLUMNS = ("product_id", "name", "category", "purchase_cost",
 SALES_COLUMNS = ("date", "product_id", "units_sold")
 MIN_HISTORY_DAYS = 30
 
-
-@dataclass(frozen=True)
-class ValidationIssue:
-    """One problem found in an input file, with its row if known."""
-
-    file: str
-    row: int | None
-    message: str
+# One problem found in an input file; row is None when the row is not known.
+ValidationIssue = namedtuple("ValidationIssue", ["file", "row", "message"])
 
 
-@dataclass
 class ValidationResult:
     """The parsed inputs and every issue found while validating them."""
 
-    products: dict[str, Product] = field(default_factory=dict)
-    sales: list[SaleRecord] = field(default_factory=list)
-    issues: list[ValidationIssue] = field(default_factory=list)
-    products_path: Path | None = None
-    sales_path: Path | None = None
-    sales_checked: bool = False
+    def __init__(self, products_path: Path | None = None,
+                 sales_path: Path | None = None) -> None:
+        self.products = {}          # product_id -> Product
+        self.sales = []             # list of SaleRecord
+        self.issues = []            # list of ValidationIssue
+        self.products_path = products_path
+        self.sales_path = sales_path
+        self.sales_checked = False
 
-    @property
     def ok(self) -> bool:
         """Whether no issue was found."""
-        return not self.issues
+        return len(self.issues) == 0
 
     def add_issue(self, file: str | Path, row: int | None, message: str) -> None:
         """Record an issue."""
@@ -53,7 +45,9 @@ def parse_iso_date(text: str) -> date:
 
 
 def _shown(text: str) -> str:
-    return repr(text if len(text) <= 30 else text[:30] + "...")
+    if len(text) > 30:
+        text = text[:30] + "..."
+    return repr(text)
 
 
 def _quantity(text: str, column: str) -> int:
@@ -82,69 +76,86 @@ def _positive_money_cents(text: str, column: str) -> int:
     return cents
 
 
-def _read_rows(path: Path, required: tuple[str, ...], result: ValidationResult,
-               noun: str, empty_message: str) -> Iterator[tuple[int, dict[str, str]]]:
+def _read_rows(path: Path, required: tuple[str, ...], noun: str,
+               empty_message: str) -> tuple[list, tuple | None]:
+    """Read a CSV file and return (rows, problem).
+
+    rows is a list of (line number, values), where values maps each required column to its
+    stripped text, or is None when the row has a different number of fields from the header.
+    problem is None, or the (row, message) of a problem with the file as a whole. The rows
+    read before the problem are still returned.
+    """
+    rows = []
     reader = None
-    issue = partial(result.add_issue, path)
     try:
-        with path.open(encoding="utf-8-sig", newline="") as stream:
+        with open(path, encoding="utf-8-sig", newline="") as stream:
             reader = csv.DictReader(stream, strict=True)
             columns = [column.strip() for column in (reader.fieldnames or [])]
             if not columns:
-                issue(1, "Missing CSV header")
-                return
-            if any(not column for column in columns) or len(columns) != len(set(columns)):
-                issue(1, "Column names must be non-empty and unique")
-                return
+                return rows, (1, "Missing CSV header")
+            if "" in columns or len(columns) != len(set(columns)):
+                return rows, (1, "Column names must be non-empty and unique")
             missing = [column for column in required if column not in columns]
             if missing:
-                issue(1, f"Missing required columns: {', '.join(missing)}")
-                return
+                return rows, (1, f"Missing required columns: {', '.join(missing)}")
             reader.fieldnames = columns
 
-            row_count = 0
             for row in reader:
-                row_count += 1
-                if None in row or any(row[column] is None for column in columns):
-                    issue(reader.line_num, "Row has a different number of fields from the header")
-                    continue
-                yield reader.line_num, {column: row[column].strip() for column in required}
-
-            if row_count == 0:
-                issue(2, empty_message)
+                # DictReader stores extra fields under the key None and fills missing
+                # fields with the value None.
+                if None in row or None in row.values():
+                    rows.append((reader.line_num, None))
+                else:
+                    values = {column: row[column].strip() for column in required}
+                    rows.append((reader.line_num, values))
     except OSError as exc:
-        issue(None, f"Cannot read {noun}: {exc}")
+        return rows, (None, f"Cannot read {noun}: {exc}")
     except UnicodeDecodeError:
-        issue(None, f"{noun.capitalize()} must be UTF-8 text")
+        return rows, (None, f"{noun.capitalize()} must be UTF-8 text")
     except csv.Error as exc:
-        issue(reader.line_num if reader is not None else None, f"Malformed CSV: {exc}")
+        line = None
+        if reader is not None:
+            line = reader.line_num
+        return rows, (line, f"Malformed CSV: {exc}")
+    if not rows:
+        return rows, (2, empty_message)
+    return rows, None
+
+
+WRONG_FIELD_COUNT = "Row has a different number of fields from the header"
 
 
 def _missing_values(values: dict[str, str]) -> str | None:
     empty = [column for column, value in values.items() if not value]
-    return f"Missing required values: {', '.join(empty)}" if empty else None
+    if empty:
+        return f"Missing required values: {', '.join(empty)}"
+    return None
 
 
 def read_products(path: Path, result: ValidationResult) -> None:
     """Parse products.csv into result.products, recording any issues."""
     seen_ids = set()
-    issue = partial(result.add_issue, path)
-    rows = _read_rows(path, PRODUCT_COLUMNS, result, "catalogue",
-                      "Catalogue must contain at least one product")
+    rows, problem = _read_rows(path, PRODUCT_COLUMNS, "catalogue",
+                               "Catalogue must contain at least one product")
     for line, values in rows:
+        if values is None:
+            result.add_issue(path, line, WRONG_FIELD_COUNT)
+            continue
+
         product_id = values["product_id"]
         if product_id:
             if product_id in seen_ids:
-                issue(line, f"Duplicate product_id: {product_id!r}")
+                result.add_issue(path, line, f"Duplicate product_id: {product_id!r}")
                 continue
             seen_ids.add(product_id)
 
-        if message := _missing_values(values):
-            issue(line, message)
+        message = _missing_values(values)
+        if message is not None:
+            result.add_issue(path, line, message)
             continue
 
         if product_id == SHOP_KEY:
-            issue(line, f"product_id {SHOP_KEY!r} is reserved for the whole-shop totals")
+            result.add_issue(path, line, f"product_id {SHOP_KEY!r} is reserved for the whole-shop totals")
             continue
 
         try:
@@ -152,7 +163,7 @@ def read_products(path: Path, result: ValidationResult) -> None:
             purchase_cost = _positive_money_cents(values["purchase_cost"], "purchase_cost")
             selling_price = _positive_money_cents(values["selling_price"], "selling_price")
         except ValueError as exc:
-            issue(line, str(exc))
+            result.add_issue(path, line, str(exc))
             continue
 
         result.products[product_id] = Product(
@@ -163,50 +174,58 @@ def read_products(path: Path, result: ValidationResult) -> None:
             selling_price_cents=selling_price,
             initial_stock=stock,
         )
+    if problem is not None:
+        result.add_issue(path, problem[0], problem[1])
 
 
 def read_sales(path: Path, result: ValidationResult) -> set[tuple[date, str]]:
     """Parse historical_sales.csv into result.sales and return every (date, product_id) seen."""
-    seen_pairs: set[tuple[date, str]] = set()
-    issue = partial(result.add_issue, path)
-    rows = _read_rows(path, SALES_COLUMNS, result, "sales history",
-                      "Sales history must contain daily records")
+    seen_pairs = set()
+    rows, problem = _read_rows(path, SALES_COLUMNS, "sales history",
+                               "Sales history must contain daily records")
     for line, values in rows:
-        if message := _missing_values(values):
-            issue(line, message)
+        if values is None:
+            result.add_issue(path, line, WRONG_FIELD_COUNT)
+            continue
+
+        message = _missing_values(values)
+        if message is not None:
+            result.add_issue(path, line, message)
             continue
 
         date_text = values["date"]
         try:
             sale_date = parse_iso_date(date_text)
         except ValueError:
-            issue(line, f"date: {date_text!r} must be a valid YYYY-MM-DD date")
+            result.add_issue(path, line, f"date: {date_text!r} must be a valid YYYY-MM-DD date")
             continue
 
         product_id = values["product_id"]
         pair = (sale_date, product_id)
         if pair in seen_pairs:
-            issue(line, f"Duplicate product-date pair: {product_id!r}, {date_text}")
+            result.add_issue(path, line, f"Duplicate product-date pair: {product_id!r}, {date_text}")
             continue
         seen_pairs.add(pair)
         if product_id not in result.products:
-            issue(line, f"Unknown product_id: {product_id!r}")
+            result.add_issue(path, line, f"Unknown product_id: {product_id!r}")
             continue
 
         try:
             quantity = _quantity(values["units_sold"], "units_sold")
         except ValueError as exc:
-            issue(line, str(exc))
+            result.add_issue(path, line, str(exc))
             continue
 
         result.sales.append(SaleRecord(sale_date, product_id, quantity))
+    if problem is not None:
+        result.add_issue(path, problem[0], problem[1])
     return seen_pairs
 
 
 def check_completeness(result: ValidationResult, seen_pairs: set[tuple[date, str]]) -> None:
     """Record an issue for every product without the full consecutive date window."""
     source = str(result.sales_path)
-    dates_by_product: dict[str, set[date]] = {pid: set() for pid in result.products}
+    dates_by_product = {product_id: set() for product_id in result.products}
     for sale_date, product_id in seen_pairs:
         if product_id in dates_by_product:
             dates_by_product[product_id].add(sale_date)
@@ -231,10 +250,12 @@ def check_completeness(result: ValidationResult, seen_pairs: set[tuple[date, str
         if len(present) == days:
             continue
 
-        window = (start + timedelta(days=offset) for offset in range(days))
+        window = [start + timedelta(days=offset) for offset in range(days)]
         missing = [day.isoformat() for day in window if day not in present]
         examples = missing[:5]
-        more = " ..." if len(missing) > len(examples) else ""
+        more = ""
+        if len(missing) > len(examples):
+            more = " ..."
         result.add_issue(
             source, None,
             f"Incomplete history for {product_id!r}: {len(missing)} missing "
@@ -247,7 +268,7 @@ def validate_inputs(products_path: Path, sales_path: Path) -> ValidationResult:
     """Validate both input files; an invalid catalogue stops the checks before sales are read."""
     result = ValidationResult(products_path=products_path, sales_path=sales_path)
     read_products(products_path, result)
-    if not result.ok:
+    if not result.ok():
         return result
     result.sales_checked = True
     seen_pairs = read_sales(sales_path, result)
