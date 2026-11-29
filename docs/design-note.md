@@ -65,7 +65,7 @@ Four related tables, created by `schema.sql`:
 
 Foreign keys are switched on for every connection. Each command step runs in one transaction, which is committed on success and discarded on any error. All values are passed as query parameters.
 
-The composite primary key on `historical_sales` is what makes a repeated import safe: importing the same file again updates the existing rows instead of adding new ones. When a stored record conflicts with the file, the file wins, and stored sales that are no longer in the file are removed. Before simulating, the program checks that the stored products and sales quantities equal the validated input files and stops if they do not.
+A repeated import is safe because the import replaces the stored sales: inside one transaction it deletes the stored sales and inserts the rows of the file, so the file always wins over a stored record and nothing is duplicated. If an insert fails, the transaction is discarded and the old rows stay. The composite primary key on `historical_sales` rejects a repeated product and date. Products are updated in place and never deleted, because saved runs refer to them. Before simulating, the program checks that the stored products and sales quantities equal the validated input files and stops if they do not.
 
 Each `simulate` adds new runs, so earlier runs stay in the database and every run keeps its own `run_id`, which also appears in the output files.
 
@@ -82,7 +82,7 @@ Each `simulate` adds new runs, so earlier runs stay in the database and every ru
 
 ### Promotion
 
-During the configured days the listed products are sold at a discount, rounded half up to whole cents, and their demand is scaled by the configured multiplier. The promotion demand starts from the baseline array. For a multiplier of 1 or more, extra demand is added from a second random stream with mean (multiplier − 1) × the daily mean; for a smaller multiplier, each baseline unit is kept with probability equal to the multiplier. Every other day and product keeps exactly its baseline demand. The multiplier is an assumption set in the configuration, not an effect estimated from data.
+During the configured days the listed products are sold at a discount, rounded half up to whole cents, and their demand is scaled by the configured multiplier. The promotion demand starts from the baseline array. Extra demand is added from a second random stream with mean (multiplier − 1) × the daily mean, so promoted demand is never below the baseline demand of the same day and product. The multiplier must be at least 1. Every other day and product keeps exactly its baseline demand. The multiplier is an assumption set in the configuration, not an effect estimated from data.
 
 ## Limitations
 
@@ -91,3 +91,5 @@ During the configured days the listed products are sold at a discount, rounded h
 - Supply is unlimited and every order arrives after exactly one day.
 - Both policies use the same threshold and quantity for every product, although the products sell at very different rates.
 - The model reports an operating result, not cash flow: money tied up in stock is shown but not charged.
+- The catalogue can grow or change but not shrink: a product removed from `products.csv` stays in the database, `simulate` then stops with exit code 3, and the database file has to be deleted.
+- `run-all` runs import, summary and simulate as three separate transactions. If a later step fails, the earlier steps stay committed and their output files stay written.

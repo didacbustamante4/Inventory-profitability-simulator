@@ -310,7 +310,7 @@ def _promotion(table: dict, days: int) -> PromotionSettings:
         raise ConfigError(f"promotion.discount_fraction must be at least 0 and below 1, "
                           f"got {discount!r}")
     multiplier = _number(table, "promotion", "demand_multiplier")
-    if not 0 < multiplier <= MAX_DEMAND_MULTIPLIER:
-        raise ConfigError(f"promotion.demand_multiplier must be greater than 0 and at most "
+    if not 1 <= multiplier <= MAX_DEMAND_MULTIPLIER:
+        raise ConfigError(f"promotion.demand_multiplier must be at least 1 and at most "
                           f"{MAX_DEMAND_MULTIPLIER}, got {multiplier!r}")
     return PromotionSettings(tuple(product_ids), start, end, discount, multiplier)

@@ -185,8 +185,9 @@ REJECTED = [
     ("promotion", "end_day = 30", "end_day = 61", r"end_day must be between start_day"),
     ("promotion", "fraction = 0.10", "fraction = 1.0", r"must be at least 0 and below 1"),
     ("promotion", "fraction = 0.10", "fraction = -0.1", r"must be at least 0 and below 1"),
-    ("promotion", "multiplier = 1.50", "multiplier = 0", r"greater than 0 and at most 100"),
-    ("promotion", "multiplier = 1.50", "multiplier = 101", r"greater than 0 and at most 100"),
+    ("promotion", "multiplier = 1.50", "multiplier = 0", r"at least 1 and at most 100"),
+    ("promotion", "multiplier = 1.50", "multiplier = 0.99", r"at least 1 and at most 100"),
+    ("promotion", "multiplier = 1.50", "multiplier = 101", r"at least 1 and at most 100"),
     ("promotion", "multiplier = 1.50", "multiplier = inf", r"must be a finite number"),
 ]
 

@@ -9,21 +9,16 @@ from inventory_sim.validation import ValidationResult
 
 def promotion_demand(baseline: np.ndarray, means: np.ndarray, product_mask: np.ndarray,
                      settings: PromotionSettings, rng: np.random.Generator) -> np.ndarray:
-    """Baseline demand with the promoted days and products scaled to the multiplier times the mean.
+    """Baseline demand with the promoted days and products raised to the multiplier times the mean.
 
-    A multiplier of 1 or more adds Poisson demand with mean (multiplier - 1) * mean. A smaller
-    one keeps each baseline unit with probability multiplier. All other cells are unchanged.
+    Extra Poisson demand with mean (multiplier - 1) * mean is added to the promoted cells.
+    All other cells are unchanged. The multiplier is at least 1, which the configuration checks.
     """
-    multiplier = settings.demand_multiplier
     rows = slice(settings.start_day - 1, settings.end_day)
     demand = baseline.copy()
     promoted = demand[rows, product_mask]
-    if multiplier >= 1:
-        extra_means = (multiplier - 1) * np.array(means, dtype=float)[product_mask]
-        promoted = promoted + rng.poisson(extra_means, size=promoted.shape)
-    else:
-        promoted = rng.binomial(promoted, multiplier)
-    demand[rows, product_mask] = promoted
+    extra_means = (settings.demand_multiplier - 1) * np.array(means, dtype=float)[product_mask]
+    demand[rows, product_mask] = promoted + rng.poisson(extra_means, size=promoted.shape)
     return demand
 
 
