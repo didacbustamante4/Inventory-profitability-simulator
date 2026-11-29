@@ -39,9 +39,11 @@ def _run_policies(config: Config, products: list[Product], scenario: str, demand
     runs = []
     for policy in policies:
         result = simulate(initial_stock, demand, [policy] * len(products))
-        args = (result, products, costs.holding_per_unit_per_day_cents,
-                costs.fixed_per_product_order_cents, prices)
-        runs.append(ScenarioRun(scenario, policy, daily_rows(*args), compute_measures(*args)))
+        daily = daily_rows(result, products, costs.holding_per_unit_per_day_cents,
+                           costs.fixed_per_product_order_cents, prices)
+        measures = compute_measures(result, products, costs.holding_per_unit_per_day_cents,
+                                    costs.fixed_per_product_order_cents, prices)
+        runs.append(ScenarioRun(scenario, policy, daily, measures))
     return runs
 
 

@@ -77,7 +77,7 @@ class Config:
         promotion = None
         if self.promotion is not None:
             promotion = {
-                "product_ids": list(self.promotion.product_ids),
+                "product_ids": self.promotion.product_ids,
                 "start_day": self.promotion.start_day,
                 "end_day": self.promotion.end_day,
                 "discount_fraction": self.promotion.discount_fraction,
@@ -174,16 +174,16 @@ def _read_toml(source: Path) -> dict:
 
 
 def _table(data: dict, path: str) -> dict:
-    node = data
+    current_table = data
     for part in path.split("."):
-        if isinstance(node, dict):
-            node = node.get(part)
+        if isinstance(current_table, dict):
+            current_table = current_table.get(part)
         else:
-            node = None
-    if not isinstance(node, dict):
+            current_table = None
+    if not isinstance(current_table, dict):
         raise ConfigError(f"table [{path}] is missing or is not a table")
-    _check_keys(node, path)
-    return node
+    _check_keys(current_table, path)
+    return current_table
 
 
 def _check_keys(table: dict, path: str) -> None:
@@ -202,7 +202,7 @@ def _value(table: dict, where: str, key: str) -> object:
 
 
 def _non_empty_str(value: object) -> bool:
-    return isinstance(value, str) and bool(value.strip())
+    return isinstance(value, str) and value.strip() != ""
 
 
 def _int(table: dict, where: str, key: str, minimum: int,
@@ -216,7 +216,7 @@ def _int(table: dict, where: str, key: str, minimum: int,
     return value
 
 
-def _number(table: dict, where: str, key: str) -> float:
+def _number(table: dict, where: str, key: str) -> int | float:
     value = _value(table, where, key)
     if (not isinstance(value, (int, float)) or isinstance(value, bool)
             or not math.isfinite(value)):
@@ -249,19 +249,13 @@ def _choice(table: dict, where: str, key: str, allowed: tuple[str, ...]) -> str:
     return value
 
 
-def _cost(table: dict, where: str, key: str) -> float:
-    value = _number(table, where, key)
-    if value < 0:
-        raise ConfigError(f"{where}.{key} must be non-negative, got {value!r}")
-    if value > MAX_COST_EUR:
-        raise ConfigError(f"{where}.{key} must be at most {MAX_COST_EUR}, got {value!r}")
-    return value
-
-
 def _whole_cents(table: dict, key: str) -> int:
-    # A cost with a fraction of a cent is rejected, not rounded: rounding a holding rate of
-    # 0.015 to 0.02 would silently raise the holding cost by a third.
-    value = _cost(table, "costs", key)
+    value = _number(table, "costs", key)
+    if value < 0:
+        raise ConfigError(f"costs.{key} must be non-negative, got {value!r}")
+    if value > MAX_COST_EUR:
+        raise ConfigError(f"costs.{key} must be at most {MAX_COST_EUR}, got {value!r}")
+    # A cost with a fraction of a cent is rejected
     cents = Decimal(str(value)) * 100
     if cents != cents.to_integral_value():
         raise ConfigError(f"costs.{key} must be a whole number of cents "
@@ -293,9 +287,13 @@ def _policies(fixed_quantity: dict, order_up_to: dict) -> PolicySettings:
 
 def _promotion(table: dict, days: int) -> PromotionSettings:
     product_ids = _value(table, "promotion", "product_ids")
-    if not isinstance(product_ids, list) or not all(_non_empty_str(item) for item in product_ids):
+    if not isinstance(product_ids, list):
         raise ConfigError("promotion.product_ids must be a list of non-empty strings, "
                           f"got {product_ids!r}")
+    for product_id in product_ids:
+        if not _non_empty_str(product_id):
+            raise ConfigError("promotion.product_ids must be a list of non-empty strings, "
+                              f"got {product_ids!r}")
     if not product_ids:
         raise ConfigError("promotion.product_ids must not be empty")
     if len(set(product_ids)) != len(product_ids):

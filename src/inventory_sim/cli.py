@@ -120,15 +120,14 @@ def run_summary(config: Config, args: argparse.Namespace, inputs: ValidationResu
               f"operating result {format_cents(row.operating_result_cents)}")
 
 
-def save_runs(conn: sqlite3.Connection, config: Config, runs: list[ScenarioRun]) -> list[ScenarioRun]:
-    """Store each run in the database, record its run id on the run, and return the runs."""
+def save_runs(conn: sqlite3.Connection, config: Config, runs: list[ScenarioRun]) -> None:
+    """Store each run in the database and record its run id on the run."""
     for run in runs:
         run.run_id = save_run(conn, scenario=run.scenario, policy_name=run.policy.name,
                               policy_params=json.dumps(run.policy.params()),
                               seed=config.simulation.seed, days=config.simulation.days,
                               config_json=config.to_json())
         save_daily_results(conn, run.run_id, run.daily)
-    return runs
 
 
 def run_simulate(config: Config, args: argparse.Namespace, inputs: ValidationResult | None) -> None:
@@ -147,7 +146,7 @@ def run_simulate(config: Config, args: argparse.Namespace, inputs: ValidationRes
                     "database file if the catalogue changed")
             _, history = history_matrix(conn)
             runs = run_scenarios(config, products, estimate_daily_means(history))
-            runs = save_runs(conn, config, runs)
+            save_runs(conn, config, runs)
             categories = revenue_by_category(conn)
             sellers = best_sellers(conn, args.start_date, args.end_date)
     finally:
@@ -161,10 +160,10 @@ def run_simulate(config: Config, args: argparse.Namespace, inputs: ValidationRes
 
 
 def run_all(config: Config, args: argparse.Namespace, inputs: ValidationResult | None) -> None:
-    """Import, summarise and simulate."""
+    """Import, simulate and summarise."""
     run_import(config, args, inputs)
-    run_summary(config, args, inputs)
     run_simulate(config, args, inputs)
+    run_summary(config, args, inputs)
 
 
 COMMANDS = {
@@ -179,13 +178,6 @@ COMMANDS = {
 def main(argv: list[str] | None = None) -> int:
     """Run one command and return the exit code."""
     args = parse_arguments(argv)
-    # A Windows console may not be able to encode every product name. A replaced stream,
-    # as in a notebook, may have no reconfigure method.
-    for stream in (sys.stdout, sys.stderr):
-        try:
-            stream.reconfigure(errors="replace")
-        except AttributeError:
-            pass
     try:
         config = load_config(args.config)
         inputs = None
