@@ -176,7 +176,7 @@ From `start_day` to `end_day`, both included, the listed products are sold at a 
 
 **Prices.** The selling price of a promoted product is reduced by `discount_fraction` (0.10 means 10 percent) and rounded half up to whole cents. Purchase costs do not change.
 
-**Demand.** The promotion case starts from the same demand array as the no-promotion case. On promoted days and products it adds extra demand drawn from a Poisson distribution with mean (multiplier - 1) x mean daily demand, using a second random stream, `numpy.random.default_rng([seed, 1])`. The sum of two independent Poisson counts is also Poisson, so promoted demand has mean multiplier x mean daily demand. With a multiplier below 1, each unit of baseline demand is kept with probability equal to the multiplier.
+**Demand.** The promotion case starts from the same demand array as the no-promotion case. On promoted days and products it adds extra demand drawn from a Poisson distribution with mean (multiplier - 1) x mean daily demand, using a second random stream, `numpy.random.default_rng([seed, 1])`. The sum of two independent Poisson counts is also Poisson, so promoted demand has mean multiplier x mean daily demand. The multiplier must be at least 1.
 
 Every other day and product has exactly the same demand in both cases, so any difference between the cases comes from the promotion alone. Within each case both policies receive the same demand array.
 
@@ -211,7 +211,7 @@ Definitions, all money in integer cents:
 
 ## Output Files
 
-Importing the same files again does not duplicate anything: a product or a product-date record that already exists is updated with the values from the file, so the file wins over the stored record. An import also deletes stored sales that are not in the file, so the stored history always matches it; products are only updated, because earlier runs refer to them. `simulate` refuses to run (exit code 3) unless the stored products and sales equal the validated input files; run `import` again, or delete the database file if the catalogue changed. Output files are replaced on every run. Each `simulate` adds new runs to the database, so the database keeps the runs of earlier executions. Every run has a `run_id`, empty in the CSV files only if the run was not stored. Money is written with two decimals, `fulfilment_rate` with four decimals (empty when demand is zero), `mean_daily_units` with eight decimals, and days start at 1.
+Importing the same files again does not duplicate anything: a product that already exists is updated with the values from the file, and the stored sales are replaced by the rows of the file in one transaction, so the file wins over the stored record and the stored history always matches it. Products are only updated, never deleted, because earlier runs refer to them. `simulate` refuses to run (exit code 3) unless the stored products and sales equal the validated input files; run `import` again, or delete the database file if the catalogue changed. Output files are replaced on every run. Each `simulate` adds new runs to the database, so the database keeps the runs of earlier executions. Every run has a `run_id`, empty in the CSV files only if the run was not stored. Money is written with two decimals, `fulfilment_rate` with four decimals (empty when demand is zero), `mean_daily_units` with eight decimals, and days start at 1.
 
 | File | Columns |
 |---|---|
@@ -253,7 +253,7 @@ A key or table that the program does not know is rejected, so a misspelled key s
 | seeds | 0 to 2^63 - 1 |
 | thresholds, quantities, targets | at most 1,000,000 |
 | costs | 0 to 1,000,000 EUR |
-| `promotion.demand_multiplier` | above 0, at most 100 |
+| `promotion.demand_multiplier` | at least 1, at most 100 |
 
 ## Installation and Usage
 

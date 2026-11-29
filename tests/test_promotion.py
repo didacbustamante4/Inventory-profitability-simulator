@@ -58,7 +58,7 @@ def test_multiplier_of_one_leaves_demand_unchanged():
     assert np.array_equal(demand, base)
 
 
-@pytest.mark.parametrize("multiplier", [1.5, 3.0, 0.5])
+@pytest.mark.parametrize("multiplier", [1.5, 3.0])
 def test_promoted_demand_averages_the_multiplied_mean(multiplier):
     base = baseline(days=20000, seed=1)
     demand = promotion_demand(base, MEANS, MASK, settings(1, 20000, multiplier=multiplier),
@@ -69,10 +69,10 @@ def test_promoted_demand_averages_the_multiplied_mean(multiplier):
     assert (demand >= 0).all()
 
 
-def test_multiplier_below_one_never_exceeds_the_baseline():
+def test_promoted_demand_is_never_below_the_baseline():
     base = baseline()
-    demand = promotion_demand(base, MEANS, MASK, settings(multiplier=0.5), np.random.default_rng(7))
-    assert (demand <= base).all()
+    demand = promotion_demand(base, MEANS, MASK, settings(), np.random.default_rng(7))
+    assert (demand >= base).all()
     assert np.array_equal(demand[:14], base[:14])
 
 

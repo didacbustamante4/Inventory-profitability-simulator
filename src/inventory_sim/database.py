@@ -46,20 +46,17 @@ def import_products(conn: sqlite3.Connection, products: list[Product]) -> int:
 
 
 def import_sales(conn: sqlite3.Connection, sales: list[SaleRecord]) -> int:
-    """Make the stored sales equal the given sales and return how many there are."""
+    """Replace the stored sales with the given sales and return how many there are.
+
+    The caller's transaction covers the delete and the inserts, so the old rows come back
+    if any insert fails.
+    """
     rows = [(s.sale_date.isoformat(), s.product_id, s.units_sold) for s in sales]
+    conn.execute("DELETE FROM historical_sales")
     conn.executemany(
-        """
-        INSERT INTO historical_sales (sale_date, product_id, units_sold)
-        VALUES (?, ?, ?)
-        ON CONFLICT (sale_date, product_id) DO UPDATE SET units_sold = excluded.units_sold
-        """,
+        "INSERT INTO historical_sales (sale_date, product_id, units_sold) VALUES (?, ?, ?)",
         rows,
     )
-    kept = {(sale_date, product_id) for sale_date, product_id, _ in rows}
-    stored = conn.execute("SELECT sale_date, product_id FROM historical_sales").fetchall()
-    conn.executemany("DELETE FROM historical_sales WHERE sale_date = ? AND product_id = ?",
-                     [key for key in stored if key not in kept])
     return len(rows)
 
 
