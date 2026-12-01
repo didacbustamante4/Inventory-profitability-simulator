@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from inventory_sim.config import ConfigError, PromotionSettings, load_config
+from inventory_sim.config import ConfigError, PromotionSettings, TuningSettings, load_config
 
 
 def write_config(repo, tmp_path, name="core", *edits) -> Path:
@@ -41,6 +41,34 @@ def test_promotion_config_loads(repo):
     config = load_config(repo / "config" / "promotion.toml")
     assert config.extension == "promotion"
     assert config.promotion == PromotionSettings(("P001", "P002"), 15, 30, 0.10, 1.50)
+
+
+def test_policy_tuning_config_loads(repo):
+    config = load_config(repo / "config" / "policy_tuning.toml")
+    assert config.extension == "policy_tuning"
+    assert config.promotion is None
+    assert config.policy_tuning == TuningSettings(
+        "fixed_quantity", (10, 20, 30), (20, 40, 60), 20, 20, 31001, 41001,
+        "mean_operating_result")
+    recorded = json.loads(config.to_json())
+    assert recorded["policy_tuning"]["selection_seed"] == 31001
+
+
+@pytest.mark.parametrize("old, new, message", [
+    ("thresholds = [10, 20, 30]", "thresholds = []", "non-empty list"),
+    ("thresholds = [10, 20, 30]", "thresholds = [10, 10]", "duplicates"),
+    ("quantities = [20, 40, 60]", "quantities = [20, true]", "must contain integers"),
+    ("quantities = [20, 40, 60]", "quantities = [0]", "must contain integers"),
+    ("selection_runs = 20", "selection_runs = 0", "selection_runs must be an integer"),
+    ("evaluation_runs = 20", "evaluation_runs = 51", "evaluation_runs must be at most"),
+    ("evaluation_seed = 41001", "evaluation_seed = 31001", "must differ"),
+    ('policy = "fixed_quantity"', 'policy = "order_up_to"', "must be one of"),
+    ('objective = "mean_operating_result"', 'objective = "revenue"', "must be one of"),
+])
+def test_invalid_tuning_settings_are_rejected(repo, tmp_path, old, new, message):
+    path = write_config(repo, tmp_path, "policy_tuning", (old, new))
+    with pytest.raises(ConfigError, match=message):
+        load_config(path)
 
 
 def test_paths_resolve_against_the_toml_directory_not_the_working_directory(repo, tmp_path,

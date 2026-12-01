@@ -3,10 +3,11 @@ import os
 from pathlib import Path
 
 from inventory_sim.config import Config
+from inventory_sim.extensions.policy_tuning import TuningResult
 from inventory_sim.models import (SHOP_KEY, BestSellerRow, CategoryRevenueRow,
                                   ProductSalesRow)
 from inventory_sim.metrics import Measures
-from inventory_sim.money import format_cents
+from inventory_sim.money import format_cents, mean_cents
 from inventory_sim.scenarios import BASELINE, PROMOTION, ScenarioRun
 from inventory_sim.validation import ValidationResult
 
@@ -24,11 +25,18 @@ ASSUMPTIONS = (
     "Unsold stock is not an expense; it is reported separately at purchase cost.",
 )
 LIMITATIONS = (
-    "The results come from one seeded demand path, so they do not measure uncertainty.",
-    "Demand has no trend, seasonality or correlation between products.",
-    "Supply is unlimited and the lead time is always one day.",
-    "The promotion demand multiplier is an assumption from the configuration, not an "
-    "estimate from data.",
+    "Without trend, seasonality or correlation, the model may miss demand peaks and products "
+    "that move together.",
+    "Unlimited supply and one-day delivery cannot show supplier shortages or late orders.",
+)
+SINGLE_PATH_LIMITATION = (
+    "One seeded demand path cannot show how often either policy would win across other demand draws.")
+PROMOTION_LIMITATION = (
+    "Because the promotion multiplier is supplied rather than estimated, the promotion result "
+    "depends on an unverified demand response.")
+TUNING_LIMITATIONS = (
+    "The finite grid may omit better policy settings outside the tested values.",
+    "The fresh evaluation paths estimate performance under the model, not future real demand.",
 )
 
 
@@ -238,12 +246,69 @@ def _promotion_effect(grouped: dict[str, list[ScenarioRun]]) -> list[str]:
     return lines
 
 
+def _tuning_report(config: Config, tuning: TuningResult) -> list[str]:
+    """A short summary of selection and fresh evaluation results."""
+    settings = config.policy_tuning
+    selected = tuning.selected
+    fixed_total = sum(score.fixed_cents for score in tuning.evaluation_scores)
+    up_to_total = sum(score.order_up_to_cents for score in tuning.evaluation_scores)
+    lines = [
+        "POLICY TUNING",
+        f"Candidates: {len(tuning.selection_scores)} fixed-quantity settings",
+        f"Selection: {settings.selection_runs} demand paths, seed {settings.selection_seed}",
+        f"Selected: threshold={selected.threshold}, quantity={selected.quantity}; "
+        f"selection mean operating result "
+        f"{format_cents(mean_cents(selected.total_cents, settings.selection_runs))} EUR",
+        f"Fresh evaluation: {settings.evaluation_runs} demand paths, seed {settings.evaluation_seed}",
+        f"Tuned fixed quantity mean operating result: "
+        f"{format_cents(mean_cents(fixed_total, settings.evaluation_runs))} EUR",
+        f"Order up to mean operating result: "
+        f"{format_cents(mean_cents(up_to_total, settings.evaluation_runs))} EUR",
+    ]
+    if fixed_total > up_to_total:
+        lines.append("Recommendation: tuned fixed quantity has the higher evaluation mean.")
+    elif fixed_total < up_to_total:
+        lines.append("Recommendation: order up to has the higher evaluation mean.")
+    else:
+        lines.append("Recommendation: the policies have the same evaluation mean.")
+    lines.append("Fresh evaluation paths were not used to select the fixed-quantity settings.")
+    return lines
+
+
+def write_tuning_tables(output: Path, config: Config, tuning: TuningResult) -> None:
+    """Write candidate scores and the fresh evaluation results as CSV files."""
+    settings = config.policy_tuning
+    selection_rows = []
+    for score in tuning.selection_scores:
+        selection_rows.append([
+            score.threshold, score.quantity,
+            format_cents(mean_cents(score.total_cents, settings.selection_runs)),
+            "yes" if score == tuning.selected else "no",
+        ])
+    _write_csv(output / "tuning_selection.csv",
+               ["threshold", "quantity", "mean_operating_result_eur", "selected"],
+               selection_rows)
+
+    evaluation_rows = []
+    for score in tuning.evaluation_scores:
+        evaluation_rows.append([
+            score.number, format_cents(score.fixed_cents),
+            format_cents(score.order_up_to_cents),
+            format_cents(score.fixed_cents - score.order_up_to_cents),
+        ])
+    _write_csv(output / "tuning_evaluation.csv",
+               ["run", "tuned_fixed_eur", "order_up_to_eur", "difference_eur"],
+               evaluation_rows)
+
+
 def write_report(path: Path, config: Config, runs: list[ScenarioRun], *,
                  numpy_version: str, category_revenue: list[CategoryRevenueRow],
-                 best_sellers: list[BestSellerRow]) -> None:
+                 best_sellers: list[BestSellerRow],
+                 tuning: TuningResult | None = None) -> None:
     """Write report.txt with the setup, results per scenario, recommendation and caveats."""
     grouped = _scenarios(runs)
     costs, policies = config.costs, config.policies
+    fixed_label = "Baseline fixed quantity policy" if tuning is not None else "Fixed quantity policy"
     lines = [
         "INVENTORY AND PROFITABILITY REPORT",
         "",
@@ -255,7 +320,7 @@ def write_report(path: Path, config: Config, runs: list[ScenarioRun], *,
         f"Extension: {config.extension or 'none'}",
         f"Holding cost per unit per day: {format_cents(costs.holding_per_unit_per_day_cents)} EUR",
         f"Fixed cost per order: {format_cents(costs.fixed_per_product_order_cents)} EUR",
-        f"Fixed quantity policy: threshold={policies.fixed_quantity_threshold}, "
+        f"{fixed_label}: threshold={policies.fixed_quantity_threshold}, "
         f"quantity={policies.fixed_quantity_quantity}",
         f"Order up to policy: threshold={policies.order_up_to_threshold}, "
         f"target={policies.order_up_to_target}",
@@ -266,6 +331,10 @@ def write_report(path: Path, config: Config, runs: list[ScenarioRun], *,
                      f"days {promotion.start_day} to {promotion.end_day}, "
                      f"discount {promotion.discount_fraction}, "
                      f"demand multiplier {promotion.demand_multiplier}")
+    if tuning is not None:
+        lines.append(f"Policy tuning: {len(tuning.selection_scores)} candidates, "
+                     f"{config.policy_tuning.selection_runs} selection runs and "
+                     f"{config.policy_tuning.evaluation_runs} fresh evaluation runs")
     lines.append("")
     lines.append("HISTORICAL SALES")
     lines += [f"Revenue, {row.category}: {format_cents(row.revenue_cents)} EUR"
@@ -274,16 +343,27 @@ def write_report(path: Path, config: Config, runs: list[ScenarioRun], *,
               for rank, row in enumerate(best_sellers, start=1)]
     lines.append("")
     for scenario, scenario_runs in grouped.items():
+        if tuning is not None and scenario.startswith("evaluation_"):
+            continue
         lines += [f"SCENARIO: {scenario}", ""]
         for run in scenario_runs:
             lines += _policy_block(run) + [""]
-    lines += ["RECOMMENDATION"]
-    lines += [recommendation(scenario_runs) for scenario_runs in grouped.values()]
+    if tuning is not None:
+        lines += _tuning_report(config, tuning)
+    else:
+        lines += ["RECOMMENDATION"]
+        lines += [recommendation(scenario_runs) for scenario_runs in grouped.values()]
     lines.append("")
     if PROMOTION in grouped and BASELINE in grouped:
         lines += _promotion_effect(grouped) + [""]
     lines += ["ASSUMPTIONS"] + [f"- {item}" for item in ASSUMPTIONS] + [""]
     lines += ["LIMITATIONS"] + [f"- {item}" for item in LIMITATIONS]
+    if tuning is not None:
+        lines += [f"- {item}" for item in TUNING_LIMITATIONS]
+    else:
+        lines.append(f"- {SINGLE_PATH_LIMITATION}")
+    if config.promotion is not None:
+        lines.append(f"- {PROMOTION_LIMITATION}")
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="\n") as stream:
         stream.write("\n".join(lines) + "\n")

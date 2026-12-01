@@ -8,13 +8,16 @@ from pathlib import Path
 from inventory_sim.models import MAX_UNITS
 from inventory_sim.money import MAX_MONEY_CENTS
 
-EXTENSIONS = ("", "promotion")
+EXTENSIONS = ("", "promotion", "policy_tuning")
 MAX_DAYS = 3650
 MAX_SEED = 2**63 - 1
 MAX_COST_EUR = MAX_MONEY_CENTS // 100
 MAX_DEMAND_MULTIPLIER = 100
+MAX_TUNING_CANDIDATES = 25
+MAX_TUNING_RUNS = 50
 ALLOWED_KEYS = {
-    "": {"files", "simulation", "demand", "costs", "policies", "extension", "promotion"},
+    "": {"files", "simulation", "demand", "costs", "policies", "extension", "promotion",
+         "policy_tuning"},
     "files": {"products", "historical_sales", "database", "output_directory"},
     "simulation": {"days", "seed", "currency"},
     "demand": {"model", "mean_source"},
@@ -25,6 +28,8 @@ ALLOWED_KEYS = {
     "extension": {"selected"},
     "promotion": {"product_ids", "start_day", "end_day", "discount_fraction",
                   "demand_multiplier"},
+    "policy_tuning": {"policy", "thresholds", "quantities", "selection_runs",
+                      "evaluation_runs", "selection_seed", "evaluation_seed", "objective"},
 }
 
 
@@ -56,13 +61,19 @@ PolicySettings = namedtuple("PolicySettings", ["fixed_quantity_threshold",
 PromotionSettings = namedtuple("PromotionSettings", ["product_ids", "start_day", "end_day",
                                                      "discount_fraction", "demand_multiplier"])
 
+# Settings for choosing a fixed-quantity policy on one demand set and checking it on another.
+TuningSettings = namedtuple("TuningSettings", ["policy", "thresholds", "quantities",
+                                             "selection_runs", "evaluation_runs",
+                                             "selection_seed", "evaluation_seed", "objective"])
+
 
 class Config:
-    """The validated configuration file. promotion is None unless the extension is selected."""
+    """The validated configuration file; only the selected extension has settings."""
 
     def __init__(self, source_path: Path, files: FilePaths, simulation: SimulationSettings,
                  demand: DemandSettings, costs: CostSettings, policies: PolicySettings,
-                 extension: str, promotion: PromotionSettings | None = None) -> None:
+                 extension: str, promotion: PromotionSettings | None = None,
+                 policy_tuning: TuningSettings | None = None) -> None:
         self.source_path = source_path
         self.files = files
         self.simulation = simulation
@@ -71,6 +82,7 @@ class Config:
         self.policies = policies
         self.extension = extension
         self.promotion = promotion
+        self.policy_tuning = policy_tuning
 
     def to_json(self) -> str:
         """The effective configuration as JSON text, to be stored with each simulation run."""
@@ -113,6 +125,17 @@ class Config:
             "extension": self.extension,
             "promotion": promotion,
         }
+        if self.policy_tuning is not None:
+            data["policy_tuning"] = {
+                "policy": self.policy_tuning.policy,
+                "thresholds": self.policy_tuning.thresholds,
+                "quantities": self.policy_tuning.quantities,
+                "selection_runs": self.policy_tuning.selection_runs,
+                "evaluation_runs": self.policy_tuning.evaluation_runs,
+                "selection_seed": self.policy_tuning.selection_seed,
+                "evaluation_seed": self.policy_tuning.evaluation_seed,
+                "objective": self.policy_tuning.objective,
+            }
         return json.dumps(data, sort_keys=True)
 
 
@@ -137,6 +160,11 @@ def load_config(path: str | Path) -> Config:
         promotion = _promotion(_table(data, "promotion"), days)
     if extension != "promotion":
         promotion = None
+    policy_tuning = None
+    if extension == "policy_tuning" or "policy_tuning" in data:
+        policy_tuning = _policy_tuning(_table(data, "policy_tuning"))
+    if extension != "policy_tuning":
+        policy_tuning = None
     currency = "EUR"
     if "currency" in simulation:
         currency = _choice(simulation, "simulation", "currency", ("EUR",))
@@ -161,6 +189,7 @@ def load_config(path: str | Path) -> Config:
         policies=_policies(fixed_quantity, order_up_to),
         extension=extension,
         promotion=promotion,
+        policy_tuning=policy_tuning,
     )
 
 
@@ -312,3 +341,34 @@ def _promotion(table: dict, days: int) -> PromotionSettings:
         raise ConfigError(f"promotion.demand_multiplier must be at least 1 and at most "
                           f"{MAX_DEMAND_MULTIPLIER}, got {multiplier!r}")
     return PromotionSettings(tuple(product_ids), start, end, discount, multiplier)
+
+
+def _tuning_values(table: dict, key: str, minimum: int) -> tuple[int, ...]:
+    values = _value(table, "policy_tuning", key)
+    if not isinstance(values, list) or not values:
+        raise ConfigError(f"policy_tuning.{key} must be a non-empty list of integers")
+    for value in values:
+        if not isinstance(value, int) or isinstance(value, bool) or not minimum <= value <= MAX_UNITS:
+            raise ConfigError(f"policy_tuning.{key} must contain integers from "
+                              f"{minimum} to {MAX_UNITS}")
+    if len(set(values)) != len(values):
+        raise ConfigError(f"policy_tuning.{key} must not contain duplicates")
+    return tuple(sorted(values))
+
+
+def _policy_tuning(table: dict) -> TuningSettings:
+    policy = _choice(table, "policy_tuning", "policy", ("fixed_quantity",))
+    thresholds = _tuning_values(table, "thresholds", 0)
+    quantities = _tuning_values(table, "quantities", 1)
+    if len(thresholds) * len(quantities) > MAX_TUNING_CANDIDATES:
+        raise ConfigError(f"policy_tuning grid must contain at most "
+                          f"{MAX_TUNING_CANDIDATES} candidates")
+    selection_runs = _int(table, "policy_tuning", "selection_runs", 1, MAX_TUNING_RUNS)
+    evaluation_runs = _int(table, "policy_tuning", "evaluation_runs", 1, MAX_TUNING_RUNS)
+    selection_seed = _int(table, "policy_tuning", "selection_seed", 0, MAX_SEED)
+    evaluation_seed = _int(table, "policy_tuning", "evaluation_seed", 0, MAX_SEED)
+    if selection_seed == evaluation_seed:
+        raise ConfigError("policy_tuning.selection_seed and evaluation_seed must differ")
+    objective = _choice(table, "policy_tuning", "objective", ("mean_operating_result",))
+    return TuningSettings(policy, thresholds, quantities, selection_runs, evaluation_runs,
+                          selection_seed, evaluation_seed, objective)

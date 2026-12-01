@@ -15,6 +15,12 @@ def discounted_cents(price_cents: int, discount_fraction: float) -> int:
     return int(discounted.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
+def mean_cents(total_cents: int, count: int) -> int:
+    """Mean of integer-cent results, rounded half up to one cent for display."""
+    mean = Decimal(total_cents) / count
+    return int(mean.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
+
+
 def format_cents(cents: int) -> str:
     """Format integer cents as a decimal money string such as "1832.50"."""
     sign = "-" if cents < 0 else ""

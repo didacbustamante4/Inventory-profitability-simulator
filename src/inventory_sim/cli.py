@@ -10,13 +10,14 @@ from inventory_sim.database import (connect, import_products, import_sales, init
                                     save_daily_results, save_run)
 from inventory_sim.demand import estimate_daily_means
 from inventory_sim.extensions.promotion import check_promotion
+from inventory_sim.extensions.policy_tuning import run_policy_tuning
 from inventory_sim.money import format_cents
 from inventory_sim.queries import (best_sellers, history_matrix, revenue_by_category,
                                    simulation_run_summary, stored_products, stored_sales,
                                    units_and_revenue_by_product)
 from inventory_sim.reporting import (VALIDATION_REPORT, write_daily_simulation,
                                      write_historical_summary, write_policy_comparison,
-                                     write_report, write_validation_report)
+                                     write_report, write_tuning_tables, write_validation_report)
 from inventory_sim.scenarios import ScenarioRun, run_scenarios
 from inventory_sim.validation import ValidationResult, parse_iso_date, validate_inputs
 
@@ -123,9 +124,12 @@ def run_summary(config: Config, args: argparse.Namespace, inputs: ValidationResu
 def save_runs(conn: sqlite3.Connection, config: Config, runs: list[ScenarioRun]) -> None:
     """Store each run in the database and record its run id on the run."""
     for run in runs:
+        seed = config.simulation.seed
+        if config.policy_tuning is not None and run.scenario.startswith("evaluation_"):
+            seed = config.policy_tuning.evaluation_seed
         run.run_id = save_run(conn, scenario=run.scenario, policy_name=run.policy.name,
                               policy_params=json.dumps(run.policy.params()),
-                              seed=config.simulation.seed, days=config.simulation.days,
+                              seed=seed, days=config.simulation.days,
                               config_json=config.to_json())
         save_daily_results(conn, run.run_id, run.daily)
 
@@ -145,7 +149,13 @@ def run_simulate(config: Config, args: argparse.Namespace, inputs: ValidationRes
                     "the database does not match the input files; run import, or delete the "
                     "database file if the catalogue changed")
             _, history = history_matrix(conn)
-            runs = run_scenarios(config, products, estimate_daily_means(history))
+            means = estimate_daily_means(history)
+            tuning = None
+            if config.policy_tuning is not None:
+                tuning = run_policy_tuning(config, products, means)
+                runs = tuning.runs
+            else:
+                runs = run_scenarios(config, products, means)
             save_runs(conn, config, runs)
             categories = revenue_by_category(conn)
             sellers = best_sellers(conn, args.start_date, args.end_date)
@@ -155,7 +165,9 @@ def run_simulate(config: Config, args: argparse.Namespace, inputs: ValidationRes
     write_daily_simulation(output / "daily_simulation.csv", runs)
     write_policy_comparison(output / "policy_comparison.csv", runs)
     write_report(output / "report.txt", config, runs, numpy_version=np.__version__,
-                 category_revenue=categories, best_sellers=sellers)
+                 category_revenue=categories, best_sellers=sellers, tuning=tuning)
+    if tuning is not None:
+        write_tuning_tables(output, config, tuning)
     print(f"wrote simulation results to {output}")
 
 

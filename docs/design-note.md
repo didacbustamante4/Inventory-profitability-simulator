@@ -1,6 +1,6 @@
 # Design Note
 
-Small Business Inventory and Profitability Simulator, with the promotion experiment (extension A).
+Small Business Inventory and Profitability Simulator, with policy tuning (extension C) selected for the current presentation.
 
 ## Architecture
 
@@ -19,6 +19,7 @@ The application is a command-line program. Each module has one job, and only `cl
 | `engine.py` | The daily simulation loop |
 | `metrics.py` | Financial and operational measures |
 | `extensions/promotion.py` | Promotion demand, promotion prices and the promotion checks |
+| `extensions/policy_tuning.py` | Select a fixed-quantity policy on simulated demand and evaluate it on new demand |
 | `scenarios.py` | Runs every scenario and policy combination from one configuration |
 | `reporting.py` | Writes the CSV files and the text reports |
 | `cli.py` | Commands, exit codes and the order of the steps |
@@ -28,6 +29,8 @@ Data flows one way: configuration and CSV files are validated, imported into SQL
 ### One design decision: scenarios are pure
 
 `scenarios.run_scenarios` takes the configuration, the products and the demand means and returns every run in memory. It does not touch the database or the file system. This keeps the comparison honest and easy to test: the baseline demand array is generated once and handed to both policies, and the promotion demand is derived once from that same array and handed to both policies again. Any difference between two policies in the same scenario therefore comes from the policy, and any difference between the baseline and the promotion comes from the promotion.
+
+Policy tuning uses the same idea. It generates each selection demand path once and gives that path to every candidate. After choosing the best candidate, it generates different demand paths for evaluation. Within each evaluation run, the selected fixed-quantity policy and order-up-to policy receive the same path. This makes the comparisons fair while keeping the selection data out of the final evaluation.
 
 ## Inheritance
 
@@ -65,7 +68,7 @@ Four related tables, created by `schema.sql`:
 
 Foreign keys are switched on for every connection. Each command step runs in one transaction, which is committed on success and discarded on any error. All values are passed as query parameters.
 
-A repeated import is safe because the import replaces the stored sales: inside one transaction it deletes the stored sales and inserts the rows of the file, so the file always wins over a stored record and nothing is duplicated. If an insert fails, the transaction is discarded and the old rows stay. The composite primary key on `historical_sales` rejects a repeated product and date. Products are updated in place and never deleted, because saved runs refer to them. Before simulating, the program checks that the stored products and sales quantities equal the validated input files and stops if they do not.
+The composite primary key on `historical_sales` is what makes a repeated import safe: importing the same file again updates the existing rows instead of adding new ones. When a stored record conflicts with the file, the file wins, and stored sales that are no longer in the file are removed. Before simulating, the program checks that the stored products and sales quantities equal the validated input files and stops if they do not.
 
 Each `simulate` adds new runs, so earlier runs stay in the database and every run keeps its own `run_id`, which also appears in the output files.
 
@@ -82,14 +85,17 @@ Each `simulate` adds new runs, so earlier runs stay in the database and every ru
 
 ### Promotion
 
-During the configured days the listed products are sold at a discount, rounded half up to whole cents, and their demand is scaled by the configured multiplier. The promotion demand starts from the baseline array. Extra demand is added from a second random stream with mean (multiplier − 1) × the daily mean, so promoted demand is never below the baseline demand of the same day and product. The multiplier must be at least 1. Every other day and product keeps exactly its baseline demand. The multiplier is an assumption set in the configuration, not an effect estimated from data.
+During the configured days the listed products are sold at a discount, rounded half up to whole cents, and their demand is scaled by the configured multiplier. The promotion demand starts from the baseline array. For a multiplier of 1 or more, extra demand is added from a second random stream with mean (multiplier − 1) × the daily mean; for a smaller multiplier, each baseline unit is kept with probability equal to the multiplier. Every other day and product keeps exactly its baseline demand. The multiplier is an assumption set in the configuration, not an effect estimated from data.
+
+### Policy tuning
+
+The grid has three reorder thresholds and three fixed quantities, giving nine candidates. Each candidate is simulated on the same 20 seeded selection paths. The candidate with the largest sum of shop operating results wins. A tie is resolved by the lowest threshold and then the lowest quantity. The selected candidate is then compared with the order-up-to policy on 20 new paths from another seed. The two policies share each evaluation path. We report the selection mean and both evaluation means, and save the candidate and evaluation scores in separate CSV files. The grid and run counts are capped in configuration so a run stays manageable.
 
 ## Limitations
 
-- The results come from one seeded demand path, so they show one possible outcome and do not measure uncertainty.
-- Demand has no trend, no seasonality and no correlation between products.
-- Supply is unlimited and every order arrives after exactly one day.
-- Both policies use the same threshold and quantity for every product, although the products sell at very different rates.
-- The model reports an operating result, not cash flow: money tied up in stock is shown but not charged.
-- The catalogue can grow or change but not shrink: a product removed from `products.csv` stays in the database, `simulate` then stops with exit code 3, and the database file has to be deleted.
-- `run-all` runs import, summary and simulate as three separate transactions. If a later step fails, the earlier steps stay committed and their output files stay written.
+- The core and promotion comparisons use one seeded path, so they cannot show how often either policy would win across other draws. Policy tuning uses multiple paths, but those paths still come from the same demand model.
+- Without trend, seasonality or correlation, the model may miss demand peaks and products that move together.
+- Unlimited supply and one-day delivery cannot show supplier shortages or late orders.
+- Shared policy parameters cannot adapt the ordering rule to products with different sales rates.
+- The operating result does not measure cash flow: money tied up in stock is shown but not charged.
+- The finite tuning grid may omit better settings, and results on fresh simulated paths may differ from future real demand.

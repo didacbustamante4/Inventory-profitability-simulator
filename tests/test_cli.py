@@ -1,3 +1,4 @@
+import csv
 import shutil
 import sqlite3
 
@@ -186,6 +187,52 @@ def test_promotion_run_all_reports_both_scenarios(repo, tmp_path):
     config = write_config(repo, tmp_path, name="promotion")
     assert main(["--config", str(config), "run-all"]) == 0
     assert count_rows(tmp_path / "results" / "policy_comparison.csv") == 4 * 9 + 2
+
+
+def test_policy_tuning_selects_and_evaluates_on_fresh_runs(repo, tmp_path):
+    config = write_config(repo, tmp_path, name="policy_tuning")
+    assert main(["--config", str(config), "run-all"]) == 0
+    output = tmp_path / "results"
+
+    with (output / "tuning_selection.csv").open(newline="", encoding="utf-8") as stream:
+        selection = list(csv.DictReader(stream))
+    assert len(selection) == 9
+    assert sum(row["selected"] == "yes" for row in selection) == 1
+
+    with (output / "tuning_evaluation.csv").open(newline="", encoding="utf-8") as stream:
+        evaluation = list(csv.DictReader(stream))
+    assert len(evaluation) == 20
+    assert count_rows(output / "policy_comparison.csv") == 42 * 9
+
+    with (output / "daily_simulation.csv").open(newline="", encoding="utf-8") as stream:
+        daily = list(csv.DictReader(stream))
+    same_demand = {}
+    for row in daily:
+        if row["scenario"].startswith("evaluation_"):
+            key = row["scenario"], row["day"], row["product_id"]
+            same_demand.setdefault(key, set()).add(row["demand"])
+    assert len(same_demand) == 20 * 60 * 8
+    assert all(len(values) == 1 for values in same_demand.values())
+
+    report = (output / "report.txt").read_text(encoding="utf-8")
+    assert "Fresh evaluation: 20 demand paths, seed 41001" in report
+    assert "Recommendation:" in report
+    assert "may omit better policy settings" in report
+
+
+def test_changing_only_evaluation_seed_does_not_change_selection(repo, tmp_path):
+    results = []
+    for seed in (41001, 41002):
+        folder = tmp_path / str(seed)
+        folder.mkdir()
+        config = write_config(repo, folder, name="policy_tuning",
+                              edits=[("evaluation_seed = 41001", f"evaluation_seed = {seed}")]
+                              if seed != 41001 else ())
+        assert main(["--config", str(config), "run-all"]) == 0
+        results.append(((folder / "results" / "tuning_selection.csv").read_text(encoding="utf-8"),
+                        (folder / "results" / "tuning_evaluation.csv").read_text(encoding="utf-8")))
+    assert results[0][0] == results[1][0]
+    assert results[0][1] != results[1][1]
 
 
 def test_summary_prints_the_operating_result_of_saved_runs(repo, tmp_path, capsys):

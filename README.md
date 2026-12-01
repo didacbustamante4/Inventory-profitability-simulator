@@ -68,7 +68,7 @@ Rather than focusing exclusively on cost minimisation, the simulator provides a 
 ## Project Structure
 
 ```
-config/        TOML configurations (core and promotion); paths resolve relative to the TOML file
+config/        TOML configurations (core, promotion, policy tuning); paths resolve relative to the TOML file
 data/          products.csv, historical_sales.csv (course sample data)
 checks/        expected_historical_by_product.csv, to check our SQL summaries
 validation/    intentionally invalid inputs (see validation/README.txt)
@@ -86,11 +86,11 @@ src/inventory_sim/
   engine.py      Phase 6  daily simulation loop
   metrics.py     Phase 7  financial / operational measures
   reporting.py   Output   CSVs, report.txt, validation_report.txt
-  extensions/    promotion experiment (the chosen extension)
+  extensions/    promotion experiment and policy tuning
   cli.py         command-line entry point
 tests/         pytest tests
 working/, results/   created by the program (gitignored)
-sample_outputs/      the submitted outputs of core.toml and promotion.toml, copied from results/
+sample_outputs/      earlier example outputs of core.toml and promotion.toml
 docs/design-note.md  architecture, inheritance, database structure, assumptions and limitations
 docs/ai-use-statement.md  how AI tools were used and one corrected example
 presentation.ipynb   the five-minute presentation, as a notebook that runs the application
@@ -154,9 +154,11 @@ presentation.ipynb   the five-minute presentation, as a notebook that runs the a
 - [x] Report every measure per product and for the whole shop
 - [x] Produce daily result rows that add up to the measures
 ### Extension
-- [x] Run the promotion scenario beside the baseline with the same seed
-- [x] Apply the discounted price and the higher demand only to the promoted products and days
-- [x] Compare promotion and baseline in `report.txt`
+- [x] Earlier version: run the promotion scenario beside the baseline with the same seed
+- [x] Earlier version: apply the discounted price and the higher demand only to the promoted products and days
+- [x] Earlier version: compare promotion and baseline in `report.txt`
+- [x] Search a finite grid of fixed-quantity policy settings
+- [x] Select on one set of simulated demand paths and evaluate on fresh paths
 ### Output and reporting
 - [x] Write `daily_simulation.csv` and `policy_comparison.csv` with a run id on every row
 - [x] Write `historical_summary.csv` in the layout of the supplied checks
@@ -170,9 +172,13 @@ presentation.ipynb   the five-minute presentation, as a notebook that runs the a
 
 ## Extension
 
-The group chose the **promotion experiment**, configured in `config/promotion.toml`.
+The current presentation uses **policy tuning (extension C)**, configured in `config/policy_tuning.toml`. The promotion experiment in `config/promotion.toml` is retained from the earlier version for comparison during review. The assignment asks the group to submit exactly one selected extension, so the final submitted version should identify only the agreed choice.
 
-From `start_day` to `end_day`, both included, the listed products are sold at a discount and their demand is assumed to rise by `demand_multiplier`. The multiplier is an assumption set in the configuration. It is not an effect estimated from data.
+Policy tuning tries nine fixed-quantity policies: every combination of thresholds 10, 20, 30 and quantities 20, 40, 60. All nine policies see the same 20 selection demand paths. The policy with the highest total shop operating result is chosen; comparing totals is equivalent to comparing means because every candidate has 20 runs. A tie goes to the smallest threshold, then the smallest quantity.
+
+Next, the chosen policy and the order-up-to policy are run on 20 **new** demand paths. Both receive the same path in each evaluation run. The report compares their mean operating results on these new paths. Selecting and evaluating on different paths matters because the winner of a grid search may have benefited from chance on the selection paths.
+
+The earlier promotion experiment works as follows. From `start_day` to `end_day`, both included, the listed products are sold at a discount and their demand is assumed to rise by `demand_multiplier`. The multiplier is an assumption set in the configuration. It is not an effect estimated from data.
 
 **Prices.** The selling price of a promoted product is reduced by `discount_fraction` (0.10 means 10 percent) and rounded half up to whole cents. Purchase costs do not change.
 
@@ -218,8 +224,10 @@ Importing the same files again does not duplicate anything: a product that alrea
 | `historical_summary.csv` | `product_id, days, units_sold, mean_daily_units, revenue, cost_of_goods_sold, gross_profit` |
 | `daily_simulation.csv` | `run_id, scenario, policy, day, product_id, opening_stock, arrivals, demand, units_sold, lost_sales, closing_stock, order_quantity, revenue, cogs, holding_cost, ordering_cost` |
 | `policy_comparison.csv` | `run_id, scenario, policy, product_id, demand, units_sold, lost_sales, fulfilment_rate, revenue, cogs, gross_profit, holding_cost, ordering_cost, operating_result, final_stock, final_inventory_value, outstanding_order_units`, one row per product and a `SHOP` row per run; with the promotion, two more rows (one per policy) with scenario `promotion_minus_baseline`, product `SHOP`, no `run_id` or `fulfilment_rate`, and every other number equal to promotion minus baseline |
+| `tuning_selection.csv` | each candidate threshold and quantity, its mean selection operating result, and whether it was chosen; written only for extension C |
+| `tuning_evaluation.csv` | each fresh evaluation run's shop operating result for the chosen policy and order up to, plus their difference; written only for extension C |
 | `validation_report.txt` | the input checks |
-| `report.txt` | configuration (including costs, policy parameters and the promotion settings), historical sales, results per scenario and policy, recommendation, promotion effect (promotion minus baseline revenue, operating result and lost sales), assumptions and limitations |
+| `report.txt` | configuration, historical sales, policy results, recommendation, assumptions and limitations; extension C includes selection and fresh evaluation means |
 
 ## Input Files and Rounding
 
@@ -254,6 +262,8 @@ A key or table that the program does not know is rejected, so a misspelled key s
 | thresholds, quantities, targets | at most 1,000,000 |
 | costs | 0 to 1,000,000 EUR |
 | `promotion.demand_multiplier` | at least 1, at most 100 |
+| `policy_tuning` grid | at most 25 candidates |
+| `policy_tuning` runs | 1 to 50 paths for selection and 1 to 50 fresh paths for evaluation |
 
 ## Installation and Usage
 
@@ -280,10 +290,10 @@ To reproduce the demonstration in one step per configuration, run both:
 
 ```bash
 python -m inventory_sim --config config/core.toml run-all
-python -m inventory_sim --config config/promotion.toml run-all
+python -m inventory_sim --config config/policy_tuning.toml run-all
 ```
 
-The results go to `results/core` and `results/promotion`. To reproduce the submitted outputs with the same run ids, delete the `working/` folder first, then run `core.toml` and after it `promotion.toml`.
+The results go to `results/core` and `results/policy_tuning`. The database retains earlier runs, so run ids can differ when a command is repeated.
 
 `summary` and `run-all` also print revenue by category, the best sellers and the saved runs (with units sold, lost sales, revenue and operating result). The best sellers cover the dates given with `--start-date` and `--end-date` (`YYYY-MM-DD`, default all dates; the data covers 2026-01-01 to 2026-03-31), for example `python -m inventory_sim --config config/core.toml --start-date 2026-01-01 --end-date 2026-01-31 summary`. A bad date, or a start date after the end date, is a usage error.
 
@@ -324,13 +334,15 @@ What each member did in their section:
 
 **Shared design decisions**
 
-- The promotion experiment as the extension.
+- Policy tuning is the selected extension in the current presentation; the earlier promotion implementation remains available during review.
 - Money as integer cents, with the holding rate required to be a whole number of cents.
 - One demand array per scenario, given to both policies.
 - On a repeated import the file wins over the stored record, and the simulation stops if the database does not match the input files.
 - An order placed on the final day is charged and reported as outstanding, separate from final stock.
 
+Extension C is being prepared on Taiki's review branch. Its code, tests, documentation and presentation changes have not yet been reviewed or attributed as final group contributions.
+
 
 ## Project Status
 
-The application is complete.
+The core and earlier promotion version are complete. Policy tuning is implemented locally and awaits group review and the final one-extension submission decision.
