@@ -206,28 +206,33 @@ def _tuning_report(config: Config, tuning: TuningResult) -> list[str]:
     """A short summary of selection and fresh evaluation results."""
     settings = config.policy_tuning
     selected = tuning.selected
-    fixed_total = sum(score.fixed_cents for score in tuning.evaluation_scores)
-    up_to_total = sum(score.order_up_to_cents for score in tuning.evaluation_scores)
+    selected_total = sum(score.selected_cents for score in tuning.evaluation_scores)
+    benchmark_total = sum(score.benchmark_cents for score in tuning.evaluation_scores)
+    benchmark = {"threshold": config.policies.order_up_to_threshold,
+                 "target": config.policies.order_up_to_target}
     lines = [
         "POLICY TUNING",
-        f"Candidates: {len(tuning.selection_scores)} fixed-quantity settings",
+        f"Candidates: {len(tuning.selection_scores)} fixed-quantity and order-up-to settings",
         f"Selection: {settings.selection_runs} demand paths, seed {settings.selection_seed}",
-        f"Selected: threshold={selected.threshold}, quantity={selected.quantity}; "
+        f"Selected: {selected.policy.name} {selected.policy.params()}; "
         f"selection mean operating result "
         f"{format_cents(mean_cents(selected.total_cents, settings.selection_runs))} EUR",
+        f"Benchmark: existing order_up_to {benchmark}",
         f"Fresh evaluation: {settings.evaluation_runs} demand paths, seed {settings.evaluation_seed}",
-        f"Tuned fixed quantity mean operating result: "
-        f"{format_cents(mean_cents(fixed_total, settings.evaluation_runs))} EUR",
-        f"Order up to mean operating result: "
-        f"{format_cents(mean_cents(up_to_total, settings.evaluation_runs))} EUR",
+        f"Selected mean operating result: "
+        f"{format_cents(mean_cents(selected_total, settings.evaluation_runs))} EUR",
+        f"Benchmark mean operating result: "
+        f"{format_cents(mean_cents(benchmark_total, settings.evaluation_runs))} EUR",
     ]
-    if fixed_total > up_to_total:
-        lines.append("Recommendation: tuned fixed quantity has the higher evaluation mean.")
-    elif fixed_total < up_to_total:
-        lines.append("Recommendation: order up to has the higher evaluation mean.")
+    if selected.policy.name == "order_up_to" and selected.policy.params() == benchmark:
+        lines.append("Recommendation: the selected policy is the benchmark; no improvement was found.")
+    elif selected_total > benchmark_total:
+        lines.append("Recommendation: the selected policy has the higher evaluation mean.")
+    elif selected_total < benchmark_total:
+        lines.append("Recommendation: the benchmark has the higher evaluation mean.")
     else:
         lines.append("Recommendation: the policies have the same evaluation mean.")
-    lines.append("Fresh evaluation paths were not used to select the fixed-quantity settings.")
+    lines.append("Fresh evaluation paths were not used to select the winner.")
     return lines
 
 
@@ -236,24 +241,27 @@ def write_tuning_tables(output: Path, config: Config, tuning: TuningResult) -> N
     settings = config.policy_tuning
     selection_rows = []
     for score in tuning.selection_scores:
+        params = score.policy.params()
         selection_rows.append([
-            score.threshold, score.quantity,
+            score.policy.name, params["threshold"], params.get("quantity", ""),
+            params.get("target", ""),
             format_cents(mean_cents(score.total_cents, settings.selection_runs)),
             "yes" if score == tuning.selected else "no",
         ])
     _write_csv(output / "tuning_selection.csv",
-               ["threshold", "quantity", "mean_operating_result_eur", "selected"],
+               ["policy", "threshold", "quantity", "target", "mean_operating_result_eur",
+                "selected"],
                selection_rows)
 
     evaluation_rows = []
     for score in tuning.evaluation_scores:
         evaluation_rows.append([
-            score.number, format_cents(score.fixed_cents),
-            format_cents(score.order_up_to_cents),
-            format_cents(score.fixed_cents - score.order_up_to_cents),
+            score.number, format_cents(score.selected_cents),
+            format_cents(score.benchmark_cents),
+            format_cents(score.selected_cents - score.benchmark_cents),
         ])
     _write_csv(output / "tuning_evaluation.csv",
-               ["run", "tuned_fixed_eur", "order_up_to_eur", "difference_eur"],
+               ["run", "selected_eur", "benchmark_eur", "difference_eur"],
                evaluation_rows)
 
 

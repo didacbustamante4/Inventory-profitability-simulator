@@ -18,7 +18,7 @@ The application is a command-line program. Each module has one job, and only `cl
 | `policies.py` | The replenishment policy classes |
 | `engine.py` | The daily simulation loop |
 | `metrics.py` | Financial and operational measures |
-| `extensions/policy_tuning.py` | Select a fixed-quantity policy on simulated demand and evaluate it on new demand |
+| `extensions/policy_tuning.py` | Select either policy type on simulated demand and evaluate it on new demand |
 | `scenarios.py` | Runs every scenario and policy combination from one configuration |
 | `reporting.py` | Writes the CSV files and the text reports |
 | `cli.py` | Commands, exit codes and the order of the steps |
@@ -29,7 +29,7 @@ Data flows one way: configuration and CSV files are validated, imported into SQL
 
 `scenarios.run_scenarios` takes the configuration, the products and the demand means and returns baseline runs in memory. It does not touch the database or the file system. The baseline demand array is generated once and handed to both policies, so any difference in their results comes from the policy.
 
-Policy tuning uses the same idea. It generates each selection demand path once and gives that path to every candidate. After choosing the best candidate, it generates different demand paths for evaluation. Within each evaluation run, the selected fixed-quantity policy and order-up-to policy receive the same path. This makes the comparisons fair while keeping the selection data out of the final evaluation.
+Policy tuning uses the same idea. It generates each selection demand path once and gives that path to every candidate. After choosing the best candidate, it generates different demand paths for evaluation. Within each evaluation run, the selected policy and the preselected order-up-to benchmark receive the same path. This makes the comparisons fair while keeping the selection data out of the final evaluation.
 
 ## Inheritance
 
@@ -84,7 +84,7 @@ Each `simulate` adds new runs, so earlier runs stay in the database and every ru
 
 ### Policy tuning
 
-The grid has three reorder thresholds and three fixed quantities, giving nine candidates. Each candidate is simulated on the same 20 seeded selection paths. The candidate with the largest sum of shop operating results wins. A tie is resolved by the lowest threshold and then the lowest quantity. The selected candidate is then compared with the order-up-to policy on 20 new paths from another seed. The two policies share each evaluation path. We report the selection mean and both evaluation means, and save the candidate and evaluation scores in separate CSV files. The grid and run counts are capped in configuration so a run stays manageable.
+The grid has nine fixed-quantity candidates (thresholds 10, 20, 30 × quantities 20, 40, 60) and nine order-up-to candidates (thresholds 10, 20, 30 × targets 40, 60, 80), for 18 in total. These are coarse low/middle/high values around the original fixed (20, 40) and order-up-to (20, 60) settings, fixed before running the expanded search; all products share the same parameters. Each candidate is simulated on the same 20 seeded selection paths. The candidate with the largest sum of shop operating results wins. On an exact tie for the best score, the existing order-up-to (20, 60) benchmark is preferred if it is tied; without a benchmark tie, the first candidate in sorted order wins. The selected policy is compared with the existing order-up-to (20, 60) benchmark on 20 new paths from another seed. Both receive each evaluation path. The benchmark is among the candidates, so selecting it means the evaluation compares that same policy with itself and reports no improvement. We report the selection mean and both evaluation means, and save the candidate and evaluation scores in separate CSV files. The combined grid is capped at 25 candidates and each set at 50 paths. Changing the grid after seeing fresh evaluation outcomes would invalidate that check.
 
 ## Limitations
 

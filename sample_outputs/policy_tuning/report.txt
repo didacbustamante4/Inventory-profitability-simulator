@@ -10,7 +10,7 @@ Holding cost per unit per day: 0.02 EUR
 Fixed cost per order: 1.00 EUR
 Baseline fixed quantity policy: threshold=20, quantity=40
 Order up to policy: threshold=20, target=60
-Policy tuning: 9 candidates, 20 selection runs and 20 fresh evaluation runs
+Policy tuning: 18 candidates, 20 selection runs and 20 fresh evaluation runs
 
 HISTORICAL SALES
 Revenue, Accessories: 2697.00 EUR
@@ -55,14 +55,15 @@ Policy: order_up_to (threshold=20, target=60)
   Outstanding order units: 43
 
 POLICY TUNING
-Candidates: 9 fixed-quantity settings
+Candidates: 18 fixed-quantity and order-up-to settings
 Selection: 20 demand paths, seed 31001
-Selected: threshold=10, quantity=20; selection mean operating result 2825.12 EUR
+Selected: fixed_quantity {'threshold': 10, 'quantity': 20}; selection mean operating result 2825.12 EUR
+Benchmark: existing order_up_to {'threshold': 20, 'target': 60}
 Fresh evaluation: 20 demand paths, seed 41001
-Tuned fixed quantity mean operating result: 2812.87 EUR
-Order up to mean operating result: 2702.88 EUR
-Recommendation: tuned fixed quantity has the higher evaluation mean.
-Fresh evaluation paths were not used to select the fixed-quantity settings.
+Selected mean operating result: 2812.87 EUR
+Benchmark mean operating result: 2702.88 EUR
+Recommendation: the selected policy has the higher evaluation mean.
+Fresh evaluation paths were not used to select the winner.
 
 ASSUMPTIONS
 - Historical sales equal historical demand; the shop had no shortages in that period.

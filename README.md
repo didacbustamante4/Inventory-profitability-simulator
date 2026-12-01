@@ -154,7 +154,7 @@ presentation.ipynb   the five-minute presentation, as a notebook that runs the a
 - [x] Report every measure per product and for the whole shop
 - [x] Produce daily result rows that add up to the measures
 ### Extension
-- [x] Search a finite grid of fixed-quantity policy settings
+- [x] Search a finite grid of fixed-quantity and order-up-to policy settings
 - [x] Select on one set of simulated demand paths and evaluate on fresh paths
 ### Output and reporting
 - [x] Write `daily_simulation.csv` and `policy_comparison.csv` with a run id on every row
@@ -171,9 +171,9 @@ presentation.ipynb   the five-minute presentation, as a notebook that runs the a
 
 The selected extension is **policy tuning (extension C)**, configured in `config/policy_tuning.toml`.
 
-Policy tuning tries nine fixed-quantity policies: every combination of thresholds 10, 20, 30 and quantities 20, 40, 60. All nine policies see the same 20 selection demand paths. The policy with the highest total shop operating result is chosen; comparing totals is equivalent to comparing means because every candidate has 20 runs. A tie goes to the smallest threshold, then the smallest quantity.
+Policy tuning tries 18 candidates: fixed-quantity thresholds 10, 20, 30 crossed with quantities 20, 40, 60, and order-up-to thresholds 10, 20, 30 crossed with targets 40, 60, 80. The thresholds cover low, middle, and high reorder points around the original setting of 20; the quantities and targets similarly cover plausible smaller and larger orders around the original 40 and 60. The added values form a coarse grid around the original settings; they were fixed before running the expanded 18-candidate search. They are shared by all eight products, so they are a coarse comparison rather than product-specific optimisation. Every candidate sees the same 20 selection demand paths. The policy with the highest total shop operating result is chosen; comparing totals is equivalent to comparing means because every candidate has 20 runs. On an exact tie for the best selection score, the existing order-up-to (20, 60) benchmark wins if it is in the tie: equal simulated profit gives no reason to switch settings. If the benchmark is not among the tied best candidates, the first candidate in sorted order wins.
 
-Next, the chosen policy and the order-up-to policy are run on 20 **new** demand paths. Both receive the same path in each evaluation run. The report compares their mean operating results on these new paths. Selecting and evaluating on different paths matters because the winner of a grid search may have benefited from chance on the selection paths.
+Next, the chosen policy is compared with the preselected benchmark, the existing order-up-to policy with threshold 20 and target 60, on 20 **new** demand paths. Both receive the same path in each evaluation run. The benchmark is also one of the candidates: if it wins, the fresh comparison correctly reports no improvement. The report compares their mean operating results on these new paths. Selecting and evaluating on different paths matters because the winner of a grid search may have benefited from chance on the selection paths. Evaluation outcomes must not be used to adjust the grid; that would turn the fresh check into another selection step.
 
 ## Demand Generation
 
@@ -181,7 +181,7 @@ The mean daily demand of each product is the average of its `units_sold` over th
 
 Future demand is drawn from a Poisson distribution with that mean, independently for every day and product. A Poisson draw is a non-negative whole number that varies from day to day around the average, which suits counts of units sold.
 
-The result is an integer array with one row per simulated day and one column per product, in the same order as the means it is given. Random numbers come from `numpy.random.default_rng(seed)`, NumPy's PCG64 generator. Policy tuning uses separate seeds for selection and evaluation. The same seed, inputs and NumPy version reproduce the same demand paths. Development and testing used NumPy 2.5.4.
+The result is an integer array with one row per simulated day and one column per product, in the same order as the means it is given. Random numbers come from `numpy.random.default_rng(seed)`, NumPy's PCG64 generator. Policy tuning uses separate seeds for selection and evaluation. The same seed, inputs and NumPy version reproduce the same demand paths. The example outputs were generated with NumPy 2.1.3.
 
 ## Simulation and Measures
 
@@ -295,7 +295,7 @@ The results go to `results/core` and `results/policy_tuning`. The database retai
 | 3 | the database is not initialised or does not hold the input files' data; run `init-db` and `import` |
 | 4 | a file could not be read or written |
 
-Developed and tested with Python 3.12 and NumPy. The policy tuning example outputs were generated with NumPy 2.1.3; the NumPy version used for a run is recorded in its report. The tests also passed previously on Python 3.11 with NumPy 2.4.6.
+The policy tuning example outputs were generated with Python 3.13.5 and NumPy 2.1.3; the NumPy version used for a run is recorded in its report. The tests also passed previously on Python 3.11 with NumPy 2.4.6.
 
 
 ## Team Contributions

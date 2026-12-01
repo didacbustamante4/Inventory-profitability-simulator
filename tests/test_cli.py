@@ -172,12 +172,15 @@ def test_policy_tuning_selects_and_evaluates_on_fresh_runs(repo, tmp_path):
 
     with (output / "tuning_selection.csv").open(newline="", encoding="utf-8") as stream:
         selection = list(csv.DictReader(stream))
-    assert len(selection) == 9
+    assert len(selection) == 18
+    assert sum(row["policy"] == "fixed_quantity" for row in selection) == 9
+    assert sum(row["policy"] == "order_up_to" for row in selection) == 9
     assert sum(row["selected"] == "yes" for row in selection) == 1
 
     with (output / "tuning_evaluation.csv").open(newline="", encoding="utf-8") as stream:
         evaluation = list(csv.DictReader(stream))
     assert len(evaluation) == 20
+    assert set(evaluation[0]) == {"run", "selected_eur", "benchmark_eur", "difference_eur"}
     assert count_rows(output / "policy_comparison.csv") == 42 * 9
 
     with (output / "daily_simulation.csv").open(newline="", encoding="utf-8") as stream:
@@ -185,7 +188,8 @@ def test_policy_tuning_selects_and_evaluates_on_fresh_runs(repo, tmp_path):
     same_demand = {}
     for row in daily:
         if row["scenario"].startswith("evaluation_"):
-            key = row["scenario"], row["day"], row["product_id"]
+            path = row["scenario"].split("_")[1]
+            key = path, row["day"], row["product_id"]
             same_demand.setdefault(key, set()).add(row["demand"])
     assert len(same_demand) == 20 * 60 * 8
     assert all(len(values) == 1 for values in same_demand.values())

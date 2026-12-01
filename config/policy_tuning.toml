@@ -1,4 +1,4 @@
-# Search fixed-quantity settings, then check the selected settings on fresh demand.
+# Search both policy types, then check the winner on fresh demand.
 [files]
 products = "../data/products.csv"
 historical_sales = "../data/historical_sales.csv"
@@ -30,9 +30,10 @@ target = 60
 selected = "policy_tuning"
 
 [policy_tuning]
-policy = "fixed_quantity"
-thresholds = [10, 20, 30]
-quantities = [20, 40, 60]
+fixed_thresholds = [10, 20, 30]
+fixed_quantities = [20, 40, 60]
+up_to_thresholds = [10, 20, 30]
+up_to_targets = [40, 60, 80]
 selection_runs = 20
 evaluation_runs = 20
 selection_seed = 31001

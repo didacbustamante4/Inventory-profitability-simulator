@@ -40,21 +40,24 @@ def test_policy_tuning_config_loads(repo):
     config = load_config(repo / "config" / "policy_tuning.toml")
     assert config.extension == "policy_tuning"
     assert config.policy_tuning == TuningSettings(
-        "fixed_quantity", (10, 20, 30), (20, 40, 60), 20, 20, 31001, 41001,
+        (10, 20, 30), (20, 40, 60), (10, 20, 30), (40, 60, 80),
+        20, 20, 31001, 41001,
         "mean_operating_result")
     recorded = json.loads(config.to_json())
     assert recorded["policy_tuning"]["selection_seed"] == 31001
 
 
 @pytest.mark.parametrize("old, new, message", [
-    ("thresholds = [10, 20, 30]", "thresholds = []", "non-empty list"),
-    ("thresholds = [10, 20, 30]", "thresholds = [10, 10]", "duplicates"),
-    ("quantities = [20, 40, 60]", "quantities = [20, true]", "must contain integers"),
-    ("quantities = [20, 40, 60]", "quantities = [0]", "must contain integers"),
+    ("fixed_thresholds = [10, 20, 30]", "fixed_thresholds = []", "non-empty list"),
+    ("fixed_thresholds = [10, 20, 30]", "fixed_thresholds = [10, 10]", "duplicates"),
+    ("fixed_quantities = [20, 40, 60]", "fixed_quantities = [20, true]", "must contain integers"),
+    ("fixed_quantities = [20, 40, 60]", "fixed_quantities = [0]", "must contain integers"),
+    ("up_to_targets = [40, 60, 80]", "up_to_targets = [10]", "at least every"),
+    ("up_to_thresholds = [10, 20, 30]", "up_to_thresholds = [5, 10, 15, 20, 25, 30]",
+     "at most 25 candidates"),
     ("selection_runs = 20", "selection_runs = 0", "selection_runs must be an integer"),
     ("evaluation_runs = 20", "evaluation_runs = 51", "evaluation_runs must be at most"),
     ("evaluation_seed = 41001", "evaluation_seed = 31001", "must differ"),
-    ('policy = "fixed_quantity"', 'policy = "order_up_to"', "must be one of"),
     ('objective = "mean_operating_result"', 'objective = "revenue"', "must be one of"),
 ])
 def test_invalid_tuning_settings_are_rejected(repo, tmp_path, old, new, message):
@@ -228,5 +231,6 @@ def test_to_json_records_the_effective_configuration(repo):
     assert recorded["simulation"] == {"days": 60, "seed": 2026, "currency": "EUR"}
     assert recorded["costs"]["fixed_per_product_order_cents"] == 100
     assert recorded["extension"] == "policy_tuning"
-    assert recorded["policy_tuning"]["thresholds"] == [10, 20, 30]
+    assert recorded["policy_tuning"]["fixed_thresholds"] == [10, 20, 30]
+    assert recorded["policy_tuning"]["up_to_targets"] == [40, 60, 80]
     assert recorded["files"]["products"] == str(config.files.products)

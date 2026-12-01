@@ -25,8 +25,9 @@ ALLOWED_KEYS = {
     "policies.fixed_quantity": {"threshold", "quantity"},
     "policies.order_up_to": {"threshold", "target"},
     "extension": {"selected"},
-    "policy_tuning": {"policy", "thresholds", "quantities", "selection_runs",
-                      "evaluation_runs", "selection_seed", "evaluation_seed", "objective"},
+    "policy_tuning": {"fixed_thresholds", "fixed_quantities", "up_to_thresholds",
+                      "up_to_targets", "selection_runs", "evaluation_runs",
+                      "selection_seed", "evaluation_seed", "objective"},
 }
 
 
@@ -53,8 +54,9 @@ PolicySettings = namedtuple("PolicySettings", ["fixed_quantity_threshold",
                                                "fixed_quantity_quantity",
                                                "order_up_to_threshold", "order_up_to_target"])
 
-# Settings for choosing a fixed-quantity policy on one demand set and checking it on another.
-TuningSettings = namedtuple("TuningSettings", ["policy", "thresholds", "quantities",
+# Settings for choosing either policy on one demand set and checking it on another.
+TuningSettings = namedtuple("TuningSettings", ["fixed_thresholds", "fixed_quantities",
+                                             "up_to_thresholds", "up_to_targets",
                                              "selection_runs", "evaluation_runs",
                                              "selection_seed", "evaluation_seed", "objective"])
 
@@ -107,9 +109,10 @@ class Config:
         }
         if self.policy_tuning is not None:
             data["policy_tuning"] = {
-                "policy": self.policy_tuning.policy,
-                "thresholds": self.policy_tuning.thresholds,
-                "quantities": self.policy_tuning.quantities,
+                "fixed_thresholds": self.policy_tuning.fixed_thresholds,
+                "fixed_quantities": self.policy_tuning.fixed_quantities,
+                "up_to_thresholds": self.policy_tuning.up_to_thresholds,
+                "up_to_targets": self.policy_tuning.up_to_targets,
                 "selection_runs": self.policy_tuning.selection_runs,
                 "evaluation_runs": self.policy_tuning.evaluation_runs,
                 "selection_seed": self.policy_tuning.selection_seed,
@@ -301,10 +304,18 @@ def _tuning_values(table: dict, key: str, minimum: int) -> tuple[int, ...]:
 
 
 def _policy_tuning(table: dict) -> TuningSettings:
-    policy = _choice(table, "policy_tuning", "policy", ("fixed_quantity",))
-    thresholds = _tuning_values(table, "thresholds", 0)
-    quantities = _tuning_values(table, "quantities", 1)
-    if len(thresholds) * len(quantities) > MAX_TUNING_CANDIDATES:
+    fixed_thresholds = _tuning_values(table, "fixed_thresholds", 0)
+    fixed_quantities = _tuning_values(table, "fixed_quantities", 1)
+    up_to_thresholds = _tuning_values(table, "up_to_thresholds", 0)
+    up_to_targets = _tuning_values(table, "up_to_targets", 0)
+    for threshold in up_to_thresholds:
+        for target in up_to_targets:
+            if target < threshold:
+                raise ConfigError("policy_tuning.up_to_targets must be at least every "
+                                  "up_to_thresholds value")
+    candidate_count = (len(fixed_thresholds) * len(fixed_quantities)
+                       + len(up_to_thresholds) * len(up_to_targets))
+    if candidate_count > MAX_TUNING_CANDIDATES:
         raise ConfigError(f"policy_tuning grid must contain at most "
                           f"{MAX_TUNING_CANDIDATES} candidates")
     selection_runs = _int(table, "policy_tuning", "selection_runs", 1, MAX_TUNING_RUNS)
@@ -314,5 +325,6 @@ def _policy_tuning(table: dict) -> TuningSettings:
     if selection_seed == evaluation_seed:
         raise ConfigError("policy_tuning.selection_seed and evaluation_seed must differ")
     objective = _choice(table, "policy_tuning", "objective", ("mean_operating_result",))
-    return TuningSettings(policy, thresholds, quantities, selection_runs, evaluation_runs,
-                          selection_seed, evaluation_seed, objective)
+    return TuningSettings(fixed_thresholds, fixed_quantities, up_to_thresholds, up_to_targets,
+                          selection_runs, evaluation_runs, selection_seed, evaluation_seed,
+                          objective)
