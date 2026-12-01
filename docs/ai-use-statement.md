@@ -2,22 +2,22 @@
 
 ## Tools and how they were used
 
-The group used Claude Code as a coding assistant in all six sections of the project, in the same way in each. It was used to:
+The group used Claude Code during the original development and Codex during the policy tuning review. The tools were used to:
 
 - write and refactor code and automated tests from the group's instructions;
 - review the code against the project handout and list where the application did not yet meet it;
 - look for redundant code and simplify it;
 - draft the README sections and the design note, which the group then read and corrected.
 
-The group chose the promotion extension, required the holding rate to be a whole number of cents and divided the project into sections. The tool proposed the separate scenario runner, letting the file win over the stored record on a repeated import, and stopping the simulation when the database does not match the input files. The group accepted these after review.
+The group chose policy tuning as its extension, required the holding rate to be a whole number of cents and divided the project into sections. The assistant proposed the separate scenario runner, letting the file win over the stored record on a repeated import, and stopping the simulation when the database does not match the input files. The policy tuning code is open for group review.
 
-Every member has read the complete code and can explain and change it without AI assistance.
+Each member should review the final code and practise explaining it independently before the oral examination.
 
 ## How the output was checked
 
 - **Hand-calculated examples.** The engine and the measures are tested against a four-day example worked out on paper, for both policies.
 - **Supplied reference values.** The SQL summary of the historical sales is compared with `checks/expected_historical_by_product.csv`.
-- **Running the application.** Both configurations were run from an empty database, each invalid input in `validation/` was run to confirm that it stops the simulation, and the import was run twice to confirm that it leaves 720 sales rows.
+- **Running the application.** The core and policy tuning configurations were run, each invalid input in `validation/` was run to confirm that it stops the simulation, and the import was run twice to confirm that it leaves 720 sales rows.
 - **Review against the handout.** The finished application was compared with the handout requirement by requirement, and the gaps found were fixed.
 - **Review by a second member.** Each section was read by its owner and by one other member, as listed under Team Contributions in the README.
 

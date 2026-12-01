@@ -8,7 +8,7 @@ from inventory_sim.models import (SHOP_KEY, BestSellerRow, CategoryRevenueRow,
                                   ProductSalesRow)
 from inventory_sim.metrics import Measures
 from inventory_sim.money import format_cents, mean_cents
-from inventory_sim.scenarios import BASELINE, PROMOTION, ScenarioRun
+from inventory_sim.scenarios import ScenarioRun
 from inventory_sim.validation import ValidationResult
 
 VALIDATION_REPORT = "validation_report.txt"
@@ -16,7 +16,7 @@ VALIDATION_REPORT = "validation_report.txt"
 ASSUMPTIONS = (
     "Historical sales equal historical demand; the shop had no shortages in that period.",
     "Daily demand per product is an independent Poisson count with the historical daily mean.",
-    "Prices and purchase costs are constant, except promoted prices during the promotion.",
+    "Prices and purchase costs are constant throughout a simulation.",
     "An order placed at the end of a day arrives the next morning.",
     "Unmet demand is lost; it is not carried over to later days.",
     "Holding cost is charged on end-of-day stock; the fixed order cost is charged once per "
@@ -31,9 +31,6 @@ LIMITATIONS = (
 )
 SINGLE_PATH_LIMITATION = (
     "One seeded demand path cannot show how often either policy would win across other demand draws.")
-PROMOTION_LIMITATION = (
-    "Because the promotion multiplier is supplied rather than estimated, the promotion result "
-    "depends on an unverified demand response.")
 TUNING_LIMITATIONS = (
     "The finite grid may omit better policy settings outside the tested values.",
     "The fresh evaluation paths estimate performance under the model, not future real demand.",
@@ -135,40 +132,13 @@ def _comparison_row(run_id: int | str, scenario: str, policy: str, key: str,
             format_cents(m.final_inventory_value_cents), m.outstanding_order_units]
 
 
-def _difference(promoted: ScenarioRun, base: ScenarioRun) -> Measures:
-    """The shop totals of the promoted run minus those of the baseline run."""
-    after, before = promoted.measures[SHOP_KEY], base.measures[SHOP_KEY]
-    return Measures(
-        revenue_cents=after.revenue_cents - before.revenue_cents,
-        cogs_cents=after.cogs_cents - before.cogs_cents,
-        gross_profit_cents=after.gross_profit_cents - before.gross_profit_cents,
-        holding_cost_cents=after.holding_cost_cents - before.holding_cost_cents,
-        ordering_cost_cents=after.ordering_cost_cents - before.ordering_cost_cents,
-        operating_result_cents=after.operating_result_cents - before.operating_result_cents,
-        demand=after.demand - before.demand,
-        units_sold=after.units_sold - before.units_sold,
-        lost_sales=after.lost_sales - before.lost_sales,
-        fulfilment_rate=None,
-        final_stock=after.final_stock - before.final_stock,
-        final_inventory_value_cents=(after.final_inventory_value_cents
-                                     - before.final_inventory_value_cents),
-        outstanding_order_units=after.outstanding_order_units - before.outstanding_order_units,
-    )
-
-
 def write_policy_comparison(path: Path, runs: list[ScenarioRun]) -> None:
-    """Write policy_comparison.csv: each run's products and SHOP, then promotion minus baseline."""
+    """Write policy_comparison.csv with product and shop totals for each run."""
     rows = []
     for run in runs:
         for key, measures in run.measures.items():
             rows.append(_comparison_row(_run_id_cell(run), run.scenario,
                                         run.policy.name, key, measures))
-    grouped = _scenarios(runs)
-    if PROMOTION in grouped:
-        for base, promoted in zip(grouped[BASELINE], grouped[PROMOTION]):
-            rows.append(_comparison_row("", "promotion_minus_baseline",
-                                        promoted.policy.name, SHOP_KEY,
-                                        _difference(promoted, base)))
     _write_csv(
         path,
         ["run_id", "scenario", "policy", "product_id", "demand", "units_sold", "lost_sales",
@@ -230,20 +200,6 @@ def _policy_block(run: ScenarioRun) -> list[str]:
         f"(value {format_cents(m.final_inventory_value_cents)} EUR)",
         f"  Outstanding order units: {m.outstanding_order_units}",
     ]
-
-
-def _signed_money(cents: int) -> str:
-    return f"+{format_cents(cents)}" if cents > 0 else format_cents(cents)
-
-
-def _promotion_effect(grouped: dict[str, list[ScenarioRun]]) -> list[str]:
-    lines = ["PROMOTION EFFECT (promotion minus baseline, shop totals)"]
-    for base, promoted in zip(grouped[BASELINE], grouped[PROMOTION]):
-        change = _difference(promoted, base)
-        lines.append(f"{promoted.policy.name}: revenue {_signed_money(change.revenue_cents)} EUR, "
-                     f"operating result {_signed_money(change.operating_result_cents)} EUR, "
-                     f"lost sales {change.lost_sales:+d} units")
-    return lines
 
 
 def _tuning_report(config: Config, tuning: TuningResult) -> list[str]:
@@ -325,12 +281,6 @@ def write_report(path: Path, config: Config, runs: list[ScenarioRun], *,
         f"Order up to policy: threshold={policies.order_up_to_threshold}, "
         f"target={policies.order_up_to_target}",
     ]
-    if config.promotion is not None:
-        promotion = config.promotion
-        lines.append(f"Promotion: products {', '.join(promotion.product_ids)}, "
-                     f"days {promotion.start_day} to {promotion.end_day}, "
-                     f"discount {promotion.discount_fraction}, "
-                     f"demand multiplier {promotion.demand_multiplier}")
     if tuning is not None:
         lines.append(f"Policy tuning: {len(tuning.selection_scores)} candidates, "
                      f"{config.policy_tuning.selection_runs} selection runs and "
@@ -354,16 +304,12 @@ def write_report(path: Path, config: Config, runs: list[ScenarioRun], *,
         lines += ["RECOMMENDATION"]
         lines += [recommendation(scenario_runs) for scenario_runs in grouped.values()]
     lines.append("")
-    if PROMOTION in grouped and BASELINE in grouped:
-        lines += _promotion_effect(grouped) + [""]
     lines += ["ASSUMPTIONS"] + [f"- {item}" for item in ASSUMPTIONS] + [""]
     lines += ["LIMITATIONS"] + [f"- {item}" for item in LIMITATIONS]
     if tuning is not None:
         lines += [f"- {item}" for item in TUNING_LIMITATIONS]
     else:
         lines.append(f"- {SINGLE_PATH_LIMITATION}")
-    if config.promotion is not None:
-        lines.append(f"- {PROMOTION_LIMITATION}")
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="\n") as stream:
         stream.write("\n".join(lines) + "\n")

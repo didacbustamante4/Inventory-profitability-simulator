@@ -104,29 +104,11 @@ def test_simulate_rejects_a_database_with_a_stale_product(repo, tmp_path):
     assert main(["--config", str(config), "simulate"]) == 3
 
 
-def test_promotion_for_an_unknown_product_fails_validation(repo, tmp_path):
-    config = write_config(repo, tmp_path, name="promotion",
-                          edits=[('["P001", "P002"]', '["P001", "NOPE"]')])
-    assert main(["--config", str(config), "validate"]) == 1
-    report = (tmp_path / "results" / "validation_report.txt").read_text(encoding="utf-8")
-    assert "Status: FAIL" in report
-    assert "- config.toml: promotion.product_ids are not in the catalogue: NOPE" in report
-
-
 def test_unusable_output_directory_is_reported_without_a_traceback(repo, tmp_path, capsys):
     (tmp_path / "blocked").write_text("not a directory", encoding="utf-8")
     config = write_config(repo, tmp_path, edits=[('"results"', '"blocked"')])
     assert main(["--config", str(config), "validate"]) == 4
     assert "file error" in capsys.readouterr().err
-
-
-def test_promotion_discount_below_purchase_cost_fails_validation(repo, tmp_path):
-    config = write_config(repo, tmp_path, name="promotion",
-                          edits=[("discount_fraction = 0.10", "discount_fraction = 0.70")])
-    assert main(["--config", str(config), "validate"]) == 1
-    report = (tmp_path / "results" / "validation_report.txt").read_text(encoding="utf-8")
-    assert "takes the price of 'P001' to 0.75, below its purchase cost 1.20" in report
-    assert "takes the price of 'P002' to 0.24, below its purchase cost 0.30" in report
 
 
 def test_invalid_configuration_exits_with_a_configuration_error(repo, capsys):
@@ -181,12 +163,6 @@ def test_simulating_twice_replaces_the_output_files(repo, tmp_path):
     first = count_rows(tmp_path / "results" / "daily_simulation.csv")
     assert main(["--config", str(config), "simulate"]) == 0
     assert count_rows(tmp_path / "results" / "daily_simulation.csv") == first
-
-
-def test_promotion_run_all_reports_both_scenarios(repo, tmp_path):
-    config = write_config(repo, tmp_path, name="promotion")
-    assert main(["--config", str(config), "run-all"]) == 0
-    assert count_rows(tmp_path / "results" / "policy_comparison.csv") == 4 * 9 + 2
 
 
 def test_policy_tuning_selects_and_evaluates_on_fresh_runs(repo, tmp_path):

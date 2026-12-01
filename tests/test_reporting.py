@@ -59,23 +59,6 @@ def test_policy_comparison_has_product_rows_and_a_shop_row(repo, catalogue_and_m
     assert rows[17]["product_id"] == SHOP_KEY
 
 
-def test_promotion_comparison_rows_hold_promotion_minus_baseline(repo, catalogue_and_means,
-                                                                  tmp_path):
-    _, runs = build_runs(repo, catalogue_and_means, "promotion")
-    write_policy_comparison(tmp_path / "comparison.csv", runs)
-    rows = list(csv.DictReader(read_lines(tmp_path / "comparison.csv")))
-    assert len(rows) == 4 * 9 + 2
-    for row, base, promoted in zip(rows[-2:], runs[:2], runs[2:]):
-        before, after = base.measures[SHOP_KEY], promoted.measures[SHOP_KEY]
-        assert row["scenario"] == "promotion_minus_baseline"
-        assert (row["run_id"], row["product_id"], row["fulfilment_rate"]) == ("", SHOP_KEY, "")
-        assert row["policy"] == promoted.policy.name
-        assert row["lost_sales"] == str(after.lost_sales - before.lost_sales)
-        assert row["revenue"] == format_cents(after.revenue_cents - before.revenue_cents)
-        assert row["operating_result"] == format_cents(
-            after.operating_result_cents - before.operating_result_cents)
-
-
 def test_zero_demand_is_written_as_an_empty_fulfilment_cell(repo, catalogue_and_means, tmp_path):
     config, runs = build_runs(repo, catalogue_and_means, zero_demand=True)
     write_policy_comparison(tmp_path / "comparison.csv", runs)
@@ -126,35 +109,32 @@ def test_recommendation_reports_a_tie(repo, catalogue_and_means):
 
 
 def test_report_contains_every_section(repo, catalogue_and_means, tmp_path):
-    config, runs = build_runs(repo, catalogue_and_means, "promotion")
+    config, runs = build_runs(repo, catalogue_and_means)
     write_test_report(tmp_path / "report.txt", config, runs)
     text = (tmp_path / "report.txt").read_text(encoding="utf-8")
-    for expected in ("INVENTORY AND PROFITABILITY REPORT", "baseline", "promotion",
-                     "RECOMMENDATION", "PROMOTION EFFECT", "revenue", "NumPy 9.9.9",
+    for expected in ("INVENTORY AND PROFITABILITY REPORT", "baseline",
+                     "RECOMMENDATION", "Revenue", "NumPy 9.9.9",
                      "Revenue, Stationery: 1234.56 EUR", "Best seller 1: P001 Notebook, 733 units",
                      f"Seed: {config.simulation.seed}", *ASSUMPTIONS, *LIMITATIONS):
         assert expected in text
 
 
 def test_report_header_shows_the_effective_configuration(repo, catalogue_and_means, tmp_path):
-    config, runs = build_runs(repo, catalogue_and_means, "promotion")
+    config, runs = build_runs(repo, catalogue_and_means)
     write_test_report(tmp_path / "report.txt", config, runs)
     text = (tmp_path / "report.txt").read_text(encoding="utf-8")
     for expected in ("Holding cost per unit per day: 0.02 EUR", "Fixed cost per order: 1.00 EUR",
                      "Fixed quantity policy: threshold=20, quantity=40",
-                     "Order up to policy: threshold=20, target=60",
-                     "Promotion: products P001, P002, days 15 to 30, discount 0.1, "
-                     "demand multiplier 1.5"):
+                     "Order up to policy: threshold=20, target=60"):
         assert expected in text
 
 
-def test_report_without_promotion_has_no_promotion_section(repo, catalogue_and_means, tmp_path):
+def test_core_report_has_no_extension_section(repo, catalogue_and_means, tmp_path):
     config, runs = build_runs(repo, catalogue_and_means)
     write_test_report(tmp_path / "report.txt", config, runs)
     text = (tmp_path / "report.txt").read_text(encoding="utf-8")
-    assert "PROMOTION EFFECT" not in text
     assert "Extension: none" in text
-    assert "Promotion:" not in text
+    assert "POLICY TUNING" not in text
 
 
 def test_writing_twice_replaces_the_file(repo, catalogue_and_means, tmp_path):

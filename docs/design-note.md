@@ -18,7 +18,6 @@ The application is a command-line program. Each module has one job, and only `cl
 | `policies.py` | The replenishment policy classes |
 | `engine.py` | The daily simulation loop |
 | `metrics.py` | Financial and operational measures |
-| `extensions/promotion.py` | Promotion demand, promotion prices and the promotion checks |
 | `extensions/policy_tuning.py` | Select a fixed-quantity policy on simulated demand and evaluate it on new demand |
 | `scenarios.py` | Runs every scenario and policy combination from one configuration |
 | `reporting.py` | Writes the CSV files and the text reports |
@@ -28,7 +27,7 @@ Data flows one way: configuration and CSV files are validated, imported into SQL
 
 ### One design decision: scenarios are pure
 
-`scenarios.run_scenarios` takes the configuration, the products and the demand means and returns every run in memory. It does not touch the database or the file system. This keeps the comparison honest and easy to test: the baseline demand array is generated once and handed to both policies, and the promotion demand is derived once from that same array and handed to both policies again. Any difference between two policies in the same scenario therefore comes from the policy, and any difference between the baseline and the promotion comes from the promotion.
+`scenarios.run_scenarios` takes the configuration, the products and the demand means and returns baseline runs in memory. It does not touch the database or the file system. The baseline demand array is generated once and handed to both policies, so any difference in their results comes from the policy.
 
 Policy tuning uses the same idea. It generates each selection demand path once and gives that path to every candidate. After choosing the best candidate, it generates different demand paths for evaluation. Within each evaluation run, the selected fixed-quantity policy and order-up-to policy receive the same path. This makes the comparisons fair while keeping the selection data out of the final evaluation.
 
@@ -81,11 +80,7 @@ Each `simulate` adds new runs, so earlier runs stay in the database and every ru
 - The fixed order cost is charged once for each product order with a positive quantity.
 - An order placed on the final day is charged and reported as outstanding. It is not part of the final stock.
 - Cost of goods sold counts only units sold. Unsold stock is reported separately at purchase cost.
-- Prices and purchase costs are constant, except the promoted prices during the promotion.
-
-### Promotion
-
-During the configured days the listed products are sold at a discount, rounded half up to whole cents, and their demand is scaled by the configured multiplier. The promotion demand starts from the baseline array. For a multiplier of 1 or more, extra demand is added from a second random stream with mean (multiplier − 1) × the daily mean; for a smaller multiplier, each baseline unit is kept with probability equal to the multiplier. Every other day and product keeps exactly its baseline demand. The multiplier is an assumption set in the configuration, not an effect estimated from data.
+- Prices and purchase costs are constant during a run.
 
 ### Policy tuning
 
@@ -93,7 +88,7 @@ The grid has three reorder thresholds and three fixed quantities, giving nine ca
 
 ## Limitations
 
-- The core and promotion comparisons use one seeded path, so they cannot show how often either policy would win across other draws. Policy tuning uses multiple paths, but those paths still come from the same demand model.
+- The core comparison uses one seeded path, so it cannot show how often either policy would win across other draws. Policy tuning uses multiple paths, but they still come from the same demand model.
 - Without trend, seasonality or correlation, the model may miss demand peaks and products that move together.
 - Unlimited supply and one-day delivery cannot show supplier shortages or late orders.
 - Shared policy parameters cannot adapt the ordering rule to products with different sales rates.

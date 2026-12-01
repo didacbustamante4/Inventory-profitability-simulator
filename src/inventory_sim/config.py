@@ -8,15 +8,14 @@ from pathlib import Path
 from inventory_sim.models import MAX_UNITS
 from inventory_sim.money import MAX_MONEY_CENTS
 
-EXTENSIONS = ("", "promotion", "policy_tuning")
+EXTENSIONS = ("", "policy_tuning")
 MAX_DAYS = 3650
 MAX_SEED = 2**63 - 1
 MAX_COST_EUR = MAX_MONEY_CENTS // 100
-MAX_DEMAND_MULTIPLIER = 100
 MAX_TUNING_CANDIDATES = 25
 MAX_TUNING_RUNS = 50
 ALLOWED_KEYS = {
-    "": {"files", "simulation", "demand", "costs", "policies", "extension", "promotion",
+    "": {"files", "simulation", "demand", "costs", "policies", "extension",
          "policy_tuning"},
     "files": {"products", "historical_sales", "database", "output_directory"},
     "simulation": {"days", "seed", "currency"},
@@ -26,8 +25,6 @@ ALLOWED_KEYS = {
     "policies.fixed_quantity": {"threshold", "quantity"},
     "policies.order_up_to": {"threshold", "target"},
     "extension": {"selected"},
-    "promotion": {"product_ids", "start_day", "end_day", "discount_fraction",
-                  "demand_multiplier"},
     "policy_tuning": {"policy", "thresholds", "quantities", "selection_runs",
                       "evaluation_runs", "selection_seed", "evaluation_seed", "objective"},
 }
@@ -56,11 +53,6 @@ PolicySettings = namedtuple("PolicySettings", ["fixed_quantity_threshold",
                                                "fixed_quantity_quantity",
                                                "order_up_to_threshold", "order_up_to_target"])
 
-# The [promotion] table, already validated against the simulation length.
-# product_ids is a tuple of strings.
-PromotionSettings = namedtuple("PromotionSettings", ["product_ids", "start_day", "end_day",
-                                                     "discount_fraction", "demand_multiplier"])
-
 # Settings for choosing a fixed-quantity policy on one demand set and checking it on another.
 TuningSettings = namedtuple("TuningSettings", ["policy", "thresholds", "quantities",
                                              "selection_runs", "evaluation_runs",
@@ -72,8 +64,7 @@ class Config:
 
     def __init__(self, source_path: Path, files: FilePaths, simulation: SimulationSettings,
                  demand: DemandSettings, costs: CostSettings, policies: PolicySettings,
-                 extension: str, promotion: PromotionSettings | None = None,
-                 policy_tuning: TuningSettings | None = None) -> None:
+                 extension: str, policy_tuning: TuningSettings | None = None) -> None:
         self.source_path = source_path
         self.files = files
         self.simulation = simulation
@@ -81,20 +72,10 @@ class Config:
         self.costs = costs
         self.policies = policies
         self.extension = extension
-        self.promotion = promotion
         self.policy_tuning = policy_tuning
 
     def to_json(self) -> str:
         """The effective configuration as JSON text, to be stored with each simulation run."""
-        promotion = None
-        if self.promotion is not None:
-            promotion = {
-                "product_ids": self.promotion.product_ids,
-                "start_day": self.promotion.start_day,
-                "end_day": self.promotion.end_day,
-                "discount_fraction": self.promotion.discount_fraction,
-                "demand_multiplier": self.promotion.demand_multiplier,
-            }
         data = {
             "source_path": str(self.source_path),
             "files": {
@@ -123,7 +104,6 @@ class Config:
                 "order_up_to_target": self.policies.order_up_to_target,
             },
             "extension": self.extension,
-            "promotion": promotion,
         }
         if self.policy_tuning is not None:
             data["policy_tuning"] = {
@@ -154,12 +134,6 @@ def load_config(path: str | Path) -> Config:
     order_up_to = _table(data, "policies.order_up_to")
     days = _int(simulation, "simulation", "days", 1, MAX_DAYS)
     extension = _choice(_table(data, "extension"), "extension", "selected", EXTENSIONS)
-    # A [promotion] table is checked whenever it is present, and used only when selected.
-    promotion = None
-    if extension == "promotion" or "promotion" in data:
-        promotion = _promotion(_table(data, "promotion"), days)
-    if extension != "promotion":
-        promotion = None
     policy_tuning = None
     if extension == "policy_tuning" or "policy_tuning" in data:
         policy_tuning = _policy_tuning(_table(data, "policy_tuning"))
@@ -188,7 +162,6 @@ def load_config(path: str | Path) -> Config:
         costs=_costs(costs),
         policies=_policies(fixed_quantity, order_up_to),
         extension=extension,
-        promotion=promotion,
         policy_tuning=policy_tuning,
     )
 
@@ -312,35 +285,6 @@ def _policies(fixed_quantity: dict, order_up_to: dict) -> PolicySettings:
         order_up_to_threshold=up_to_threshold,
         order_up_to_target=target,
     )
-
-
-def _promotion(table: dict, days: int) -> PromotionSettings:
-    product_ids = _value(table, "promotion", "product_ids")
-    if not isinstance(product_ids, list):
-        raise ConfigError("promotion.product_ids must be a list of non-empty strings, "
-                          f"got {product_ids!r}")
-    for product_id in product_ids:
-        if not _non_empty_str(product_id):
-            raise ConfigError("promotion.product_ids must be a list of non-empty strings, "
-                              f"got {product_ids!r}")
-    if not product_ids:
-        raise ConfigError("promotion.product_ids must not be empty")
-    if len(set(product_ids)) != len(product_ids):
-        raise ConfigError(f"promotion.product_ids must not contain duplicates, got {product_ids!r}")
-    start = _int(table, "promotion", "start_day", 1)
-    end = _int(table, "promotion", "end_day", 1)
-    if end < start or end > days:
-        raise ConfigError(f"promotion.end_day must be between start_day ({start}) and "
-                          f"simulation.days ({days}), got {end}")
-    discount = _number(table, "promotion", "discount_fraction")
-    if not 0 <= discount < 1:
-        raise ConfigError(f"promotion.discount_fraction must be at least 0 and below 1, "
-                          f"got {discount!r}")
-    multiplier = _number(table, "promotion", "demand_multiplier")
-    if not 1 <= multiplier <= MAX_DEMAND_MULTIPLIER:
-        raise ConfigError(f"promotion.demand_multiplier must be at least 1 and at most "
-                          f"{MAX_DEMAND_MULTIPLIER}, got {multiplier!r}")
-    return PromotionSettings(tuple(product_ids), start, end, discount, multiplier)
 
 
 def _tuning_values(table: dict, key: str, minimum: int) -> tuple[int, ...]:
