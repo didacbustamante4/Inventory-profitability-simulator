@@ -87,16 +87,22 @@ def write_historical_summary(path: Path, rows: list[ProductSalesRow]) -> None:
 
 def write_daily_simulation(path: Path, runs: list[ScenarioRun]) -> None:
     """Write daily_simulation.csv with one row per run, day and product."""
+    rows = []
+    for run in runs:
+        for row in run.daily:
+            rows.append([
+                _run_id_cell(run), run.scenario, run.policy.name, row.day, row.product_id,
+                row.opening_stock, row.arrivals, row.demand, row.units_sold, row.lost_sales,
+                row.closing_stock, row.order_quantity, format_cents(row.revenue_cents),
+                format_cents(row.cogs_cents), format_cents(row.holding_cost_cents),
+                format_cents(row.ordering_cost_cents),
+            ])
     _write_csv(
         path,
         ["run_id", "scenario", "policy", "day", "product_id", "opening_stock", "arrivals", "demand",
          "units_sold", "lost_sales", "closing_stock", "order_quantity", "revenue", "cogs",
          "holding_cost", "ordering_cost"],
-        [[_run_id_cell(run), run.scenario, run.policy.name, row.day, row.product_id, row.opening_stock,
-          row.arrivals, row.demand, row.units_sold, row.lost_sales, row.closing_stock,
-          row.order_quantity, format_cents(row.revenue_cents), format_cents(row.cogs_cents),
-          format_cents(row.holding_cost_cents), format_cents(row.ordering_cost_cents)]
-         for run in runs for row in run.daily])
+        rows)
 
 
 def _run_id_cell(run: ScenarioRun) -> int | str:
@@ -144,13 +150,17 @@ def _difference(promoted: ScenarioRun, base: ScenarioRun) -> Measures:
 
 def write_policy_comparison(path: Path, runs: list[ScenarioRun]) -> None:
     """Write policy_comparison.csv: each run's products and SHOP, then promotion minus baseline."""
-    rows = [_comparison_row(_run_id_cell(run), run.scenario, run.policy.name, key, m)
-            for run in runs for key, m in run.measures.items()]
+    rows = []
+    for run in runs:
+        for key, measures in run.measures.items():
+            rows.append(_comparison_row(_run_id_cell(run), run.scenario,
+                                        run.policy.name, key, measures))
     grouped = _scenarios(runs)
     if PROMOTION in grouped:
-        rows += [_comparison_row("", "promotion_minus_baseline", promoted.policy.name, SHOP_KEY,
-                                 _difference(promoted, base))
-                 for base, promoted in zip(grouped[BASELINE], grouped[PROMOTION])]
+        for base, promoted in zip(grouped[BASELINE], grouped[PROMOTION]):
+            rows.append(_comparison_row("", "promotion_minus_baseline",
+                                        promoted.policy.name, SHOP_KEY,
+                                        _difference(promoted, base)))
     _write_csv(
         path,
         ["run_id", "scenario", "policy", "product_id", "demand", "units_sold", "lost_sales",
@@ -167,7 +177,9 @@ def _operating_result(run: ScenarioRun) -> int:
 def recommendation(runs: list[ScenarioRun]) -> str:
     """The policy with the higher shop operating result, or a tie, with its supporting costs."""
     scenario = runs[0].scenario
-    best, other = sorted(runs, key=_operating_result, reverse=True)[:2]
+    best, other = runs
+    if _operating_result(other) > _operating_result(best):
+        best, other = other, best
     best_result = _operating_result(best)
     gap = best_result - _operating_result(other)
     if gap == 0:

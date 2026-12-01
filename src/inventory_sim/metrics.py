@@ -39,13 +39,26 @@ def daily_rows(result: SimulationResult, products: list[Product],
     """One row per day and product, ordered by day and then by product column."""
     money = _daily_money(result, products, holding_per_unit_per_day_cents,
                          fixed_per_order_cents, daily_selling_price_cents)
-    columns = (result.opening_stock, result.arrivals, result.demand, result.units_sold,
-               result.lost_sales, result.closing_stock, result.order_quantity,
-               money.revenue, money.cogs, money.holding, money.ordering)
     days, count = result.demand.shape
-    return [DailyResultRow(day + 1, products[column].product_id,
-                           *(int(array[day, column]) for array in columns))
-            for day in range(days) for column in range(count)]
+    rows = []
+    for day in range(days):
+        for column in range(count):
+            rows.append(DailyResultRow(
+                day=day + 1,
+                product_id=products[column].product_id,
+                opening_stock=int(result.opening_stock[day, column]),
+                arrivals=int(result.arrivals[day, column]),
+                demand=int(result.demand[day, column]),
+                units_sold=int(result.units_sold[day, column]),
+                lost_sales=int(result.lost_sales[day, column]),
+                closing_stock=int(result.closing_stock[day, column]),
+                order_quantity=int(result.order_quantity[day, column]),
+                revenue_cents=int(money.revenue[day, column]),
+                cogs_cents=int(money.cogs[day, column]),
+                holding_cost_cents=int(money.holding[day, column]),
+                ordering_cost_cents=int(money.ordering[day, column]),
+            ))
+    return rows
 
 
 def _fulfilment_rate(units_sold: int, demand: int) -> float | None:
