@@ -1,0 +1,4 @@
+Method,Policy,Threshold,Parameter,Value,Selection mean (EUR),Selection gap (EUR),Evaluation mean (EUR),Profit SD (EUR),Lost sales / run,Fulfilment (%),Holding / run (EUR),Ordering / run (EUR),Simulations,Time (s)
+Original grid,Fixed Quantity,10,quantity,20,2776.119,15.332,2795.4790000000003,77.25044219290913,61.35,97.62683016459393,145.946,120.5,380,0.2627491999955964
+Expanded grid,Order-Up-To,9,target,32,2791.451,0.0,2809.335,77.6849776662129,58.55,97.73514109432722,166.68,87.6,78120,59.342427699994005
+ML surrogate,Order-Up-To,9,target,34,2789.173,2.278,2807.448,76.44929467300527,54.4,97.8956733651819,176.437,82.1,15680,15.007222299995192
