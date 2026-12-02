@@ -2,6 +2,14 @@
 
 Interactive web deck for the Inventory & Profitability Simulator.
 
+## Technical implementation
+
+The presentation was built using the **JavaScript ecosystem**, rather than conventional presentation software. The source code is written in TypeScript, a strongly typed extension of JavaScript, combined with HTML and CSS.
+
+The interactive interface was developed using React, while Three.js handles 3D graphics and GSAP controls animations and transitions between slides.
+
+Node.js provides the development environment, npm manages the external libraries, and Vite allows the application to be built and displayed directly in a web browser.
+
 ## Run locally
 
 Use Node.js 22. From the `presentation` directory, run `npm ci` and `npm run dev -- --port 5186`, then open http://127.0.0.1:5186/.
