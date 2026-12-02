@@ -94,10 +94,12 @@ sample_outputs/      example outputs of core.toml and policy_tuning.toml (large 
 docs/design-note.md  architecture, inheritance, database structure, assumptions and limitations
 docs/ai-use-statement.md  how AI tools were used and one corrected example
 presentation.ipynb   the five-minute presentation, as a notebook that runs the application
-presentation/        interactive web presentation (React and Three.js); see presentation/README.md
+                     Interactive web presentation: separate group-04-presentation repository
 ml_analysis/         ML surrogate optimisation and tree sensitivity analysis of policy tuning
 ```
 
+
+The current interactive web presentation is maintained separately at [group-04-presentation](https://github.com/giadam-dev/group-04-presentation). The obsolete embedded web deck is no longer included in this repository.
 
 ## Project Workflow
 ### Phase 1 — Configuration
@@ -310,7 +312,7 @@ The project is organised into five technical work areas. The table describes the
 | Francesco Serra and gabriele05pv | Input Validation, Database and SQL | `validation.py`, `validation/`, `database.py`, `queries.py`, `schema.sql`, `models.py` |
 | Lev | Inventory Policies and Simulation Engine | `policies.py`, `engine.py` |
 | didacbustamante4 | Financial Metrics and Application Management | `metrics.py`, `money.py`, `cli.py` |
-| Giada Monticelli | Demand Generation, Scenario Management, Machine Learning and Presentation | `demand.py`, `scenarios.py`, `ml_analysis/`, `presentation/`, `presentation.ipynb` |
+| Giada Monticelli | Demand Generation, Scenario Management, Machine Learning and Presentation | `demand.py`, `scenarios.py`, `ml_analysis/`, [web presentation](https://github.com/giadam-dev/group-04-presentation), `presentation.ipynb` |
 
 Each work area includes responsibility for its associated tests. The CSV outputs, text report, README and design note are collaborative deliverables; all members contribute to checking and interpreting the results. Giada is responsible for the preparation and implementation of the presentation.
 
