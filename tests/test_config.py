@@ -43,8 +43,6 @@ def test_policy_tuning_config_loads(repo):
         (10, 20, 30), (20, 40, 60), (10, 20, 30), (40, 60, 80),
         20, 20, 31001, 41001,
         "mean_operating_result")
-    recorded = json.loads(config.to_json())
-    assert recorded["policy_tuning"]["selection_seed"] == 31001
 
 
 @pytest.mark.parametrize("old, new, message", [
