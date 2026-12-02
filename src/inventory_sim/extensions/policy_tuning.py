@@ -8,7 +8,7 @@ from inventory_sim.engine import simulate
 from inventory_sim.metrics import compute_measures
 from inventory_sim.models import SHOP_KEY, Product
 from inventory_sim.policies import FixedQuantityPolicy, OrderUpToPolicy, ReplenishmentPolicy
-from inventory_sim.scenarios import ScenarioRun, run_one_policy, run_scenarios
+from inventory_sim.scenarios import run_one_policy, run_scenarios
 
 
 SelectionScore = namedtuple("SelectionScore", ["policy", "total_cents"])
@@ -58,12 +58,12 @@ def run_policy_tuning(config: Config, products: list[Product],
             total_cents += _shop_operating_result(config, products, demand, policy)
         score = SelectionScore(policy, total_cents)
         selection_scores.append(score)
+        is_benchmark = policy.name == benchmark.name and policy.params() == benchmark.params()
         if selected is None or score.total_cents > selected.total_cents:
             selected = score
-        elif score.total_cents == selected.total_cents:
-            # Keep the existing benchmark when a new setting has no higher score.
-            if policy.name == benchmark.name and policy.params() == benchmark.params():
-                selected = score
+        elif score.total_cents == selected.total_cents and is_benchmark:
+            # On a tie, the existing benchmark wins over the other candidates.
+            selected = score
 
     runs = run_scenarios(config, products, means)
     evaluation_rng = np.random.default_rng(settings.evaluation_seed)

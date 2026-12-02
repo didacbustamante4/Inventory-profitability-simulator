@@ -120,6 +120,7 @@ def run_summary(config: Config, args: argparse.Namespace, inputs: ValidationResu
 
 def save_runs(conn: sqlite3.Connection, config: Config, runs: list[ScenarioRun]) -> None:
     """Store each run in the database and record its run id on the run."""
+    config_json = config.to_json()
     for run in runs:
         seed = config.simulation.seed
         if config.policy_tuning is not None and run.scenario.startswith("evaluation_"):
@@ -127,7 +128,7 @@ def save_runs(conn: sqlite3.Connection, config: Config, runs: list[ScenarioRun])
         run.run_id = save_run(conn, scenario=run.scenario, policy_name=run.policy.name,
                               policy_params=json.dumps(run.policy.params()),
                               seed=seed, days=config.simulation.days,
-                              config_json=config.to_json())
+                              config_json=config_json)
         save_daily_results(conn, run.run_id, run.daily)
 
 

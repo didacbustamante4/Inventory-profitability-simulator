@@ -4,9 +4,9 @@ from pathlib import Path
 
 from inventory_sim.config import Config
 from inventory_sim.extensions.policy_tuning import TuningResult
+from inventory_sim.metrics import Measures
 from inventory_sim.models import (SHOP_KEY, BestSellerRow, CategoryRevenueRow,
                                   ProductSalesRow)
-from inventory_sim.metrics import Measures
 from inventory_sim.money import format_cents, mean_cents
 from inventory_sim.scenarios import ScenarioRun
 from inventory_sim.validation import ValidationResult
