@@ -314,6 +314,12 @@ The project is organised into five technical work areas. The table describes the
 
 Each work area includes responsibility for its associated tests. The CSV outputs, text report, README and design note are collaborative deliverables; all members contribute to checking and interpreting the results. Giada is responsible for the preparation and implementation of the presentation.
 
+### Project organisation and coordination
+
+Before dividing the implementation, the group held a joint design discussion to establish the simulation conventions, identify the main components and agree on how their outputs would connect. The division of work therefore followed the architecture of the application rather than a simple allocation of individual tasks.
+
+Once the implementation was divided, decisions affecting several modules remained collective. In particular, the group continued to discuss the choice of performance measures, the conditions under which policies could be compared fairly, and the interpretation of the final results. Individual components were reviewed across work areas to check their consistency with the shared design. Reporting and documentation were developed as common deliverables, bringing the different contributions together into a single application and a coherent account of its results.
+
 **Implementation and review contributions**
 
 - **taiki34** implemented configuration loading and validation, Extension C (policy tuning), its tests and related documentation; reviewed input validation.
