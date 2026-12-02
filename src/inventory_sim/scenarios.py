@@ -26,19 +26,6 @@ class ScenarioRun:
         return f"ScenarioRun({self.scenario!r}, {self.policy!r}, run_id={self.run_id})"
 
 
-def _run_policies(config: Config, products: list[Product], scenario: str,
-                  demand: np.ndarray) -> list[ScenarioRun]:
-    settings = config.policies
-    policies = [
-        FixedQuantityPolicy(settings.fixed_quantity_threshold, settings.fixed_quantity_quantity),
-        OrderUpToPolicy(settings.order_up_to_threshold, settings.order_up_to_target),
-    ]
-    runs = []
-    for policy in policies:
-        runs.append(run_one_policy(config, products, scenario, demand, policy))
-    return runs
-
-
 def run_one_policy(config: Config, products: list[Product], scenario: str,
                    demand: np.ndarray, policy: ReplenishmentPolicy) -> ScenarioRun:
     """Simulate and measure one policy on a given demand array."""
@@ -57,4 +44,9 @@ def run_scenarios(config: Config, products: list[Product],
     """Run the baseline demand under both policies."""
     days, seed = config.simulation.days, config.simulation.seed
     baseline = generate_demand(means, days, np.random.default_rng(seed))
-    return _run_policies(config, products, BASELINE, baseline)
+    settings = config.policies
+    policies = [
+        FixedQuantityPolicy(settings.fixed_quantity_threshold, settings.fixed_quantity_quantity),
+        OrderUpToPolicy(settings.order_up_to_threshold, settings.order_up_to_target),
+    ]
+    return [run_one_policy(config, products, BASELINE, baseline, policy) for policy in policies]
