@@ -1,30 +1,99 @@
 # AI-Use Statement
 
-## Tools and how they were used
+## 1. Our approach to artificial intelligence
 
-The group used Claude Code during the original development and Codex during the policy tuning review. The tools were used to:
+Throughout the development of this project, artificial intelligence was used not only as a tool for code generation, but also as a means of supporting learning, exploring alternative solutions and critically examining our programming decisions.
 
-- write and refactor code and automated tests from the group's instructions;
-- review the code against the project handout and list where the application did not yet meet it;
-- look for redundant code and simplify it;
-- draft the README sections and the design note, which the group then read and corrected.
+Our approach evolved considerably during the project. Initially, we experimented with different levels of autonomy granted to AI tools. We progressively realised that obtaining functional code was not necessarily equivalent to obtaining code that was appropriate for our project, consistent with the course material or sufficiently understandable to every member of the group.
 
-The group chose policy tuning as its extension, required the holding rate to be a whole number of cents and divided the project into sections. The assistant proposed the separate scenario runner, letting the file win over the stored record on a repeated import, and stopping the simulation when the database does not match the input files. The policy tuning code is open for group review.
+Rather than delegating entire problems to AI, we increasingly adopted a human-directed development process, in which the group established the objectives, discussed methodological choices and defined the expected behaviour before requesting technical assistance.
 
-Each member should review the final code and practise explaining it independently before the oral examination.
+## 2. Active learning and AI-assisted tutoring
 
-## How the output was checked
+An important aspect of our interaction with AI was the adoption of an active learning approach. Instead of immediately requesting complete solutions, we used AI to break down complex problems, identify relevant programming concepts, explore alternative approaches and evaluate their respective advantages and limitations.
 
-- **Hand-calculated examples.** The engine and the measures are tested against a four-day example worked out on paper, for both policies.
-- **Supplied reference values.** The SQL summary of the historical sales is compared with `checks/expected_historical_by_product.csv`.
-- **Running the application.** The core and policy tuning configurations were run, each invalid input in `validation/` was run to confirm that it stops the simulation, and the import was run twice to confirm that it leaves 720 sales rows.
-- **Review against the handout.** The finished application was compared with the handout requirement by requirement, and the gaps found were fixed.
-- **Review by a second member.** Each section was read by its owner and by one other member, as listed under Team Contributions in the README.
+Whenever possible, we formulated our own understanding of a problem before requesting assistance. AI was then used to challenge our reasoning, identify potential gaps and help translate conceptual ideas into executable code.
 
-## An example of generated output that the group corrected
+AI also served as an interactive tutoring resource throughout the development process. We examined individual functions, traced program execution, interpreted unfamiliar syntax and connected implementation choices to the concepts introduced during lectures.
 
-The generated configuration code stored the holding cost per unit per day as a floating-point number of cents, and the README stated that the rate was "kept exact". We tested that claim. For several rates we simulated 20,000 runs of 60 days and 8 products and compared the floating-point holding cost with the exact total computed with `Decimal`. For the rate `0.007` the rounded total was wrong by one cent in 376 of the 20,000 runs, about 2%.
+We used generated code as material for further study, questioning why particular implementations worked, whether alternatives were possible and under which conditions they might fail.
 
-We corrected it by requiring the holding rate to be a whole number of cents. A rate with a fraction of a cent is now rejected with a clear message, and all money in the application is an integer number of cents.
+## 3. Development methodology and prompt engineering
 
-A second example: the generated `simulate` command only checked that the product identifiers in the database matched the input files, so a price changed in the CSV file without a new import was simulated against the old stored data. The command now compares the stored products and sales with the validated files and stops when they differ.
+One of the most significant lessons learned during the project concerned the relationship between the specificity of our instructions and the suitability of the generated output.
+
+Relatively open-ended requests sometimes produced technically plausible implementations that were unnecessarily complex, inconsistent with our intended architecture or based on assumptions that we had not explicitly approved.
+
+Through repeated experimentation, we found that more satisfactory results were obtained when conceptual design preceded implementation.
+
+Our workflow progressively adopted the following structure:
+
+1. Define the problem and explore alternative solutions.
+2. Establish the intended logic, assumptions and expected behaviour.
+3. Translate these decisions into detailed implementation instructions.
+4. Request the implementation of the specified solution.
+5. Examine, test and critically evaluate the generated code.
+6. Refine the instructions or implementation when necessary.
+
+The purpose was to reduce the number of decisions implicitly delegated to AI. We increasingly specified what we wanted to implement, including inputs, outputs, methodological assumptions, architectural constraints and programming techniques consistent with the course material.
+
+We also experimented with **meta-prompting**, using AI to help transform conceptual descriptions into structured and technically precise instructions for coding assistants. These instructions were subsequently reviewed and refined before implementation.
+
+This process frequently exposed ambiguities in our initial reasoning. Consequently, formulating instructions for AI became part of the design process itself, requiring us to articulate our ideas with greater precision.
+
+## 4. Group collaboration and practical use
+
+AI assistance was integrated into a broader collaborative development process. Before dividing the implementation, the group discussed the application architecture, economic assumptions and operational conventions. Individual responsibilities were subsequently allocated, while decisions affecting multiple components remained collective.
+
+AI supported these discussions by helping us examine alternatives, identify inconsistencies and assess the implications of particular implementation choices. This was especially relevant to shared assumptions concerning replenishment timing, monetary representation, performance measures and policy comparability.
+
+The group used Claude Code during the original development and Codex during subsequent implementation and code review. Practical applications included code generation, refactoring, automated testing, verification against the project specifications, technical documentation and support for the supplementary machine learning experiment.
+
+The group selected policy tuning as its extension and decided to require whole-cent holding rates. AI also proposed the separate scenario runner, the treatment of conflicting records on repeated imports and the consistency check between stored data and input files.
+
+The extent of AI involvement varied across components and development stages. However, the suitability of generated code was assessed not merely by its successful execution, but also by its numerical correctness, consistency with the project requirements and interpretability.
+
+## 5. Verification and correction of generated output
+
+Verification constituted an essential part of our development process. Generated implementations were examined through:
+
+- Independently calculated numerical examples.
+- Comparison with supplied historical reference values.
+- Execution of valid and invalid input configurations.
+- Boundary-case and reproducibility testing.
+- Systematic review against the project specifications.
+- Cross-review between group members.
+
+Two examples illustrate the importance of this process.
+
+### Example 1 — Final-day replenishment and inventory valuation
+
+A particularly relevant boundary case concerned replenishment orders placed on the final day of the simulation. Since these orders are scheduled to arrive the following morning, we examined how they should be reflected in the financial and operational results.
+
+Including the ordered quantities in final inventory would overstate the stock physically available at the end of the simulation. Conversely, excluding the associated ordering costs would understate the actual costs incurred under the replenishment policy.
+
+We therefore verified that the implementation charges the ordering cost when an order is placed, while reporting undelivered quantities separately as outstanding orders. These quantities are not included in the final inventory valuation.
+
+This example demonstrates how the temporal boundaries of a simulation can affect both operational measures and the economic comparison between inventory policies.
+
+### Example 2 — Consistency between input files and the database
+
+An initial generated implementation of the `simulate` command checked only whether product identifiers stored in the database matched those contained in the input files.
+
+However, if a selling price was modified in the CSV file without performing a new import, the simulation could still proceed using outdated information.
+
+The implementation was corrected to compare stored product and sales records against the validated input files and prevent simulation when inconsistencies are detected.
+
+Together, these examples demonstrate the importance of distinguishing computational correctness from consistency with the intended application behaviour.
+
+## 6. Reflections and lessons learned
+
+One of our main conclusions was that AI assistance became more useful as our own understanding of the problem increased.
+
+When objectives were insufficiently defined, AI could generate considerable amounts of code without necessarily resolving the underlying methodological uncertainties. Conversely, when the group established clear assumptions, precise requirements and a coherent conceptual framework, AI became a more effective development resource.
+
+We also recognised that evaluating generated code requires many of the same competencies needed to write it independently: understanding data structures, reasoning about execution, anticipating boundary cases and assessing numerical correctness.
+
+AI-assisted development did not remove the need for programming knowledge. Rather, it changed how that knowledge was applied throughout the development process.
+
+Ultimately, we attempted to use AI to support both the implementation of the application and our understanding of the concepts underlying it. The responsibility for the submitted code, its assumptions, its results and their interpretation remains with the group.
