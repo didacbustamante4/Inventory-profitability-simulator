@@ -8,7 +8,7 @@ from inventory_sim.engine import simulate
 from inventory_sim.metrics import compute_measures
 from inventory_sim.models import SHOP_KEY, Product
 from inventory_sim.policies import FixedQuantityPolicy, OrderUpToPolicy, ReplenishmentPolicy
-from inventory_sim.scenarios import ScenarioRun, run_one_policy, run_scenarios
+from inventory_sim.scenarios import run_one_policy, run_scenarios
 
 
 SelectionScore = namedtuple("SelectionScore", ["policy", "total_cents"])

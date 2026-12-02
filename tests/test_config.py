@@ -93,8 +93,6 @@ def test_currency_defaults_to_eur(repo, tmp_path):
      r"table \[policies.fixed_quantity\] has unknown keys: size"),
     ("[extension]", "[extra]\nnote = 1\n[extension]",
      r"the configuration file has unknown keys: extra"),
-    ("[extension]", "[promotion]\nstart_day = 1\n[extension]",
-     r"the configuration file has unknown keys: promotion"),
 ])
 def test_unknown_keys_are_rejected(repo, tmp_path, old, new, message):
     path = write_config(repo, tmp_path, "core", (old, new))
@@ -198,7 +196,6 @@ REJECTED = [
     ("core", UP_TO, "threshold = 20\ntarget = 19",
      r"policies\.order_up_to\.target must be at least threshold \(20\), got 19"),
     ("core", 'selected = ""', 'selected = "storage"', r"extension\.selected must be one of"),
-    ("core", 'selected = ""', 'selected = "promotion"', r"extension\.selected must be one of"),
 ]
 
 
