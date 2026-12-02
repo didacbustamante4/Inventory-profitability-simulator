@@ -123,12 +123,12 @@ def test_history_matrix_of_an_empty_database_has_no_rows(conn):
 def test_run_summary_totals_each_run_and_keeps_runs_without_results(small):
     run = dict(policy_name="fixed_quantity", policy_params="{}", seed=7, days=2, config_json="{}")
     first = save_run(small, scenario="baseline", **run)
-    second = save_run(small, scenario="promotion", **run)
+    second = save_run(small, scenario="evaluation_01", **run)
     save_daily_results(small, first, [
         DailyResultRow(1, "P1", 10, 0, 5, 5, 0, 5, 0, 400, 150, 10, 0),
         DailyResultRow(2, "P1", 5, 0, 7, 5, 2, 0, 4, 400, 150, 0, 100),
     ])
     assert simulation_run_summary(small) == [
         (first, "baseline", "fixed_quantity", 7, 2, 10, 2, 800, 800 - 300 - 10 - 100),
-        (second, "promotion", "fixed_quantity", 7, 2, 0, 0, 0, 0),
+        (second, "evaluation_01", "fixed_quantity", 7, 2, 0, 0, 0, 0),
     ]

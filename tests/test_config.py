@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from inventory_sim.config import ConfigError, PromotionSettings, load_config
+from inventory_sim.config import ConfigError, TuningSettings, load_config
 
 
 def write_config(repo, tmp_path, name="core", *edits) -> Path:
@@ -34,13 +34,36 @@ def test_core_config_loads(repo):
     assert config.policies.order_up_to_threshold == 20
     assert config.policies.order_up_to_target == 60
     assert config.extension == ""
-    assert config.promotion is None
 
 
-def test_promotion_config_loads(repo):
-    config = load_config(repo / "config" / "promotion.toml")
-    assert config.extension == "promotion"
-    assert config.promotion == PromotionSettings(("P001", "P002"), 15, 30, 0.10, 1.50)
+def test_policy_tuning_config_loads(repo):
+    config = load_config(repo / "config" / "policy_tuning.toml")
+    assert config.extension == "policy_tuning"
+    assert config.policy_tuning == TuningSettings(
+        (10, 20, 30), (20, 40, 60), (10, 20, 30), (40, 60, 80),
+        20, 20, 31001, 41001,
+        "mean_operating_result")
+    recorded = json.loads(config.to_json())
+    assert recorded["policy_tuning"]["selection_seed"] == 31001
+
+
+@pytest.mark.parametrize("old, new, message", [
+    ("fixed_thresholds = [10, 20, 30]", "fixed_thresholds = []", "non-empty list"),
+    ("fixed_thresholds = [10, 20, 30]", "fixed_thresholds = [10, 10]", "duplicates"),
+    ("fixed_quantities = [20, 40, 60]", "fixed_quantities = [20, true]", "must contain integers"),
+    ("fixed_quantities = [20, 40, 60]", "fixed_quantities = [0]", "must contain integers"),
+    ("up_to_targets = [40, 60, 80]", "up_to_targets = [10]", "at least every"),
+    ("up_to_thresholds = [10, 20, 30]", "up_to_thresholds = [5, 10, 15, 20, 25, 30]",
+     "at most 25 candidates"),
+    ("selection_runs = 20", "selection_runs = 0", "selection_runs must be an integer"),
+    ("evaluation_runs = 20", "evaluation_runs = 51", "evaluation_runs must be at most"),
+    ("evaluation_seed = 41001", "evaluation_seed = 31001", "must differ"),
+    ('objective = "mean_operating_result"', 'objective = "revenue"', "must be one of"),
+])
+def test_invalid_tuning_settings_are_rejected(repo, tmp_path, old, new, message):
+    path = write_config(repo, tmp_path, "policy_tuning", (old, new))
+    with pytest.raises(ConfigError, match=message):
+        load_config(path)
 
 
 def test_paths_resolve_against_the_toml_directory_not_the_working_directory(repo, tmp_path,
@@ -70,6 +93,8 @@ def test_currency_defaults_to_eur(repo, tmp_path):
      r"table \[policies.fixed_quantity\] has unknown keys: size"),
     ("[extension]", "[extra]\nnote = 1\n[extension]",
      r"the configuration file has unknown keys: extra"),
+    ("[extension]", "[promotion]\nstart_day = 1\n[extension]",
+     r"the configuration file has unknown keys: promotion"),
 ])
 def test_unknown_keys_are_rejected(repo, tmp_path, old, new, message):
     path = write_config(repo, tmp_path, "core", (old, new))
@@ -141,7 +166,6 @@ def test_config_with_a_byte_order_mark_loads(repo, tmp_path):
 
 FIXED = "threshold = 20\nquantity = 40"
 UP_TO = "threshold = 20\ntarget = 60"
-IDS = 'product_ids = ["P001", "P002"]'
 
 REJECTED = [
     ("core", "[files]", "[filez]", r"the configuration file has unknown keys: filez"),
@@ -174,21 +198,7 @@ REJECTED = [
     ("core", UP_TO, "threshold = 20\ntarget = 19",
      r"policies\.order_up_to\.target must be at least threshold \(20\), got 19"),
     ("core", 'selected = ""', 'selected = "storage"', r"extension\.selected must be one of"),
-    ("core", 'selected = ""', 'selected = "promotion"', r"table \[promotion\] is missing"),
-    ("promotion", IDS, "product_ids = []", r"product_ids must not be empty"),
-    ("promotion", IDS, 'product_ids = "P001"', r"product_ids must be a list of non-empty str"),
-    ("promotion", IDS, 'product_ids = ["P001", 2]', r"product_ids must be a list of non-empty"),
-    ("promotion", IDS, 'product_ids = ["P001", "P001"]', r"must not contain duplicates"),
-    ("promotion", "start_day = 15", "start_day = 0", r"start_day must be an integer of at least 1"),
-    ("promotion", "end_day = 30", "end_day = 14",
-     r"end_day must be between start_day \(15\) and simulation\.days \(60\), got 14"),
-    ("promotion", "end_day = 30", "end_day = 61", r"end_day must be between start_day"),
-    ("promotion", "fraction = 0.10", "fraction = 1.0", r"must be at least 0 and below 1"),
-    ("promotion", "fraction = 0.10", "fraction = -0.1", r"must be at least 0 and below 1"),
-    ("promotion", "multiplier = 1.50", "multiplier = 0", r"at least 1 and at most 100"),
-    ("promotion", "multiplier = 1.50", "multiplier = 0.99", r"at least 1 and at most 100"),
-    ("promotion", "multiplier = 1.50", "multiplier = 101", r"at least 1 and at most 100"),
-    ("promotion", "multiplier = 1.50", "multiplier = inf", r"must be a finite number"),
+    ("core", 'selected = ""', 'selected = "promotion"', r"extension\.selected must be one of"),
 ]
 
 
@@ -206,9 +216,6 @@ ACCEPTED = [
     ("core", "per_day = 0.02", "per_day = 0"),
     ("core", "days = 60", "days = 3650"),
     ("core", "seed = 2026", f"seed = {2**63 - 1}"),
-    ("promotion", "start_day = 15", "start_day = 30"),
-    ("promotion", "end_day = 30", "end_day = 60"),
-    ("promotion", "fraction = 0.10", "fraction = 0"),
 ]
 
 
@@ -218,31 +225,12 @@ def test_boundary_values_are_accepted(repo, tmp_path, name, old, new):
     assert config.extension == ("" if name == "core" else name)
 
 
-def test_promotion_window_is_checked_against_the_simulation_length(repo, tmp_path):
-    path = write_config(repo, tmp_path, "promotion", ("days = 60", "days = 29"))
-    with pytest.raises(ConfigError, match=r"simulation\.days \(29\)"):
-        load_config(path)
-
-
-def test_promotion_table_is_not_used_when_no_extension_is_selected(repo, tmp_path):
-    path = write_config(repo, tmp_path, "promotion", ('selected = "promotion"', 'selected = ""'))
-    config = load_config(path)
-    assert config.extension == ""
-    assert config.promotion is None
-
-
-def test_promotion_table_is_still_checked_when_no_extension_is_selected(repo, tmp_path):
-    path = write_config(repo, tmp_path, "promotion", ('selected = "promotion"', 'selected = ""'),
-                        ("start_day = 15", "start_day = -5"))
-    with pytest.raises(ConfigError, match="promotion.start_day"):
-        load_config(path)
-
-
 def test_to_json_records_the_effective_configuration(repo):
-    config = load_config(repo / "config" / "promotion.toml")
+    config = load_config(repo / "config" / "policy_tuning.toml")
     recorded = json.loads(config.to_json())
     assert recorded["simulation"] == {"days": 60, "seed": 2026, "currency": "EUR"}
     assert recorded["costs"]["fixed_per_product_order_cents"] == 100
-    assert recorded["extension"] == "promotion"
-    assert recorded["promotion"]["product_ids"] == ["P001", "P002"]
+    assert recorded["extension"] == "policy_tuning"
+    assert recorded["policy_tuning"]["fixed_thresholds"] == [10, 20, 30]
+    assert recorded["policy_tuning"]["up_to_targets"] == [40, 60, 80]
     assert recorded["files"]["products"] == str(config.files.products)

@@ -57,12 +57,6 @@ def test_zero_demand_gives_no_fulfilment_rate():
     assert measures[SHOP_KEY].fulfilment_rate is None
 
 
-def test_daily_prices_override_the_product_price():
-    prices = np.array([[250], [200], [250], [250]])
-    m = compute_measures(run(), [PRODUCT], 2, 100, prices)["P1"]
-    assert m.revenue_cents == 4 * 250 + 3 * 200 + 6 * 250 == 3100
-
-
 def test_measures_equal_the_sum_of_daily_rows():
     result, products = two_product_run()
     rows = daily_rows(result, products, 2, 100)

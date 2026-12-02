@@ -3,8 +3,6 @@ from datetime import date, timedelta
 import pytest
 from conftest import write_csv
 
-from inventory_sim.config import PromotionSettings
-from inventory_sim.extensions.promotion import check_promotion
 from inventory_sim.reporting import write_validation_report
 from inventory_sim.validation import (
     SALES_COLUMNS,
@@ -231,26 +229,6 @@ def test_report_says_when_sales_were_not_checked(repo, tmp_path):
     text = path.read_text(encoding="utf-8")
     assert "Sales file not checked because the catalogue is invalid" in text
     assert "Valid sales rows parsed" not in text
-
-
-@pytest.mark.parametrize("product_ids, discount, expected", [
-    (("P001", "P002"), 0.10, None),
-    (("P001", "NOPE", "ALSO"), 0.10, "not in the catalogue: ALSO, NOPE"),
-    (("P001",), 0.52, None),
-    (("P001",), 0.53, "takes the price of 'P001' to 1.18, below its purchase cost 1.20"),
-    (("P002",), 0.999, "takes the price of 'P002' to 0.00, below its purchase cost 0.30"),
-])
-def test_promotion_settings_are_checked_against_the_catalogue(repo, products, product_ids,
-                                                              discount, expected):
-    result = validate_inputs(products, repo / "data" / "historical_sales.csv")
-    settings = PromotionSettings(product_ids, 15, 30, discount, 1.5)
-    check_promotion(result, repo / "config" / "x.toml", settings)
-    if expected is None:
-        assert result.ok(), result.issues
-    else:
-        assert len(result.issues) == 1
-        assert expected in result.issues[0].message
-        assert result.issues[0].file == str(repo / "config" / "x.toml")
 
 
 def test_a_quantity_with_thousands_of_leading_zeros_is_read_by_value(products, sales):

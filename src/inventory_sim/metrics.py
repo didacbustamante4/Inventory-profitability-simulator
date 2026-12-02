@@ -18,13 +18,9 @@ _DailyMoney = namedtuple("_DailyMoney", ["revenue", "cogs", "holding", "ordering
 
 
 def _daily_money(result: SimulationResult, products: list[Product],
-                 holding_per_unit_per_day_cents: int, fixed_per_order_cents: int,
-                 daily_selling_price_cents: np.ndarray | None) -> _DailyMoney:
+                 holding_per_unit_per_day_cents: int, fixed_per_order_cents: int) -> _DailyMoney:
     cost = np.array([product.purchase_cost_cents for product in products], dtype=np.int64)
-    if daily_selling_price_cents is None:
-        price = np.array([product.selling_price_cents for product in products], dtype=np.int64)
-    else:
-        price = daily_selling_price_cents
+    price = np.array([product.selling_price_cents for product in products], dtype=np.int64)
     return _DailyMoney(
         revenue=result.units_sold * price,
         cogs=result.units_sold * cost,
@@ -34,11 +30,9 @@ def _daily_money(result: SimulationResult, products: list[Product],
 
 
 def daily_rows(result: SimulationResult, products: list[Product],
-               holding_per_unit_per_day_cents: int, fixed_per_order_cents: int,
-               daily_selling_price_cents: np.ndarray | None = None) -> list[DailyResultRow]:
+               holding_per_unit_per_day_cents: int, fixed_per_order_cents: int) -> list[DailyResultRow]:
     """One row per day and product, ordered by day and then by product column."""
-    money = _daily_money(result, products, holding_per_unit_per_day_cents,
-                         fixed_per_order_cents, daily_selling_price_cents)
+    money = _daily_money(result, products, holding_per_unit_per_day_cents, fixed_per_order_cents)
     days, count = result.demand.shape
     rows = []
     for day in range(days):
@@ -114,11 +108,9 @@ def _shop_measures(measures: list[Measures]) -> Measures:
 
 
 def compute_measures(result: SimulationResult, products: list[Product],
-                     holding_per_unit_per_day_cents: int, fixed_per_order_cents: int,
-                     daily_selling_price_cents: np.ndarray | None = None) -> dict[str, Measures]:
+                     holding_per_unit_per_day_cents: int, fixed_per_order_cents: int) -> dict[str, Measures]:
     """Measures keyed by product_id, plus SHOP_KEY for the whole shop."""
-    money = _daily_money(result, products, holding_per_unit_per_day_cents,
-                         fixed_per_order_cents, daily_selling_price_cents)
+    money = _daily_money(result, products, holding_per_unit_per_day_cents, fixed_per_order_cents)
     measures = {product.product_id: _product_measures(result, money, product, column)
                 for column, product in enumerate(products)}
     measures[SHOP_KEY] = _shop_measures(list(measures.values()))

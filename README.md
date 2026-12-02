@@ -68,7 +68,7 @@ Rather than focusing exclusively on cost minimisation, the simulator provides a 
 ## Project Structure
 
 ```
-config/        TOML configurations (core and promotion); paths resolve relative to the TOML file
+config/        TOML configurations (core and policy tuning); paths resolve relative to the TOML file
 data/          products.csv, historical_sales.csv (course sample data)
 checks/        expected_historical_by_product.csv, to check our SQL summaries
 validation/    intentionally invalid inputs (see validation/README.txt)
@@ -81,16 +81,16 @@ src/inventory_sim/
   database.py    Phase 3  SQLite connection, imports, saved runs (schema.sql)
   queries.py     Phase 3  the four required SQL summaries
   demand.py      Phase 4  Poisson demand with NumPy
-  scenarios.py   Phase 6  baseline and promotion runs for both policies
+  scenarios.py   Phase 6  baseline runs for both policies
   policies.py    Phase 5  base policy + FixedQuantity + OrderUpTo
   engine.py      Phase 6  daily simulation loop
   metrics.py     Phase 7  financial / operational measures
   reporting.py   Output   CSVs, report.txt, validation_report.txt
-  extensions/    promotion experiment (the chosen extension)
+  extensions/    policy tuning
   cli.py         command-line entry point
 tests/         pytest tests
 working/, results/   created by the program (gitignored)
-sample_outputs/      the submitted outputs of core.toml and promotion.toml, copied from results/
+sample_outputs/      example outputs of core.toml and policy_tuning.toml (large tuning daily CSV omitted)
 docs/design-note.md  architecture, inheritance, database structure, assumptions and limitations
 docs/ai-use-statement.md  how AI tools were used and one corrected example
 presentation.ipynb   the five-minute presentation, as a notebook that runs the application
@@ -154,9 +154,8 @@ presentation.ipynb   the five-minute presentation, as a notebook that runs the a
 - [x] Report every measure per product and for the whole shop
 - [x] Produce daily result rows that add up to the measures
 ### Extension
-- [x] Run the promotion scenario beside the baseline with the same seed
-- [x] Apply the discounted price and the higher demand only to the promoted products and days
-- [x] Compare promotion and baseline in `report.txt`
+- [x] Search a finite grid of fixed-quantity and order-up-to policy settings
+- [x] Select on one set of simulated demand paths and evaluate on fresh paths
 ### Output and reporting
 - [x] Write `daily_simulation.csv` and `policy_comparison.csv` with a run id on every row
 - [x] Write `historical_summary.csv` in the layout of the supplied checks
@@ -170,15 +169,11 @@ presentation.ipynb   the five-minute presentation, as a notebook that runs the a
 
 ## Extension
 
-The group chose the **promotion experiment**, configured in `config/promotion.toml`.
+The selected extension is **policy tuning (extension C)**, configured in `config/policy_tuning.toml`.
 
-From `start_day` to `end_day`, both included, the listed products are sold at a discount and their demand is assumed to rise by `demand_multiplier`. The multiplier is an assumption set in the configuration. It is not an effect estimated from data.
+Policy tuning tries 18 candidates: fixed-quantity thresholds 10, 20, 30 crossed with quantities 20, 40, 60, and order-up-to thresholds 10, 20, 30 crossed with targets 40, 60, 80. The thresholds cover low, middle, and high reorder points around the original setting of 20; the quantities and targets similarly cover plausible smaller and larger orders around the original 40 and 60. The added values form a coarse grid around the original settings; they were fixed before running the expanded 18-candidate search. They are shared by all eight products, so they are a coarse comparison rather than product-specific optimisation. Every candidate sees the same 20 selection demand paths. The policy with the highest total shop operating result is chosen; comparing totals is equivalent to comparing means because every candidate has 20 runs. On an exact tie for the best selection score, the existing order-up-to (20, 60) benchmark wins if it is in the tie: equal simulated profit gives no reason to switch settings. If the benchmark is not among the tied best candidates, the first candidate in sorted order wins.
 
-**Prices.** The selling price of a promoted product is reduced by `discount_fraction` (0.10 means 10 percent) and rounded half up to whole cents. Purchase costs do not change.
-
-**Demand.** The promotion case starts from the same demand array as the no-promotion case. On promoted days and products it adds extra demand drawn from a Poisson distribution with mean (multiplier - 1) x mean daily demand, using a second random stream, `numpy.random.default_rng([seed, 1])`. The sum of two independent Poisson counts is also Poisson, so promoted demand has mean multiplier x mean daily demand. The multiplier must be at least 1.
-
-Every other day and product has exactly the same demand in both cases, so any difference between the cases comes from the promotion alone. Within each case both policies receive the same demand array.
+Next, the chosen policy is compared with the preselected benchmark, the existing order-up-to policy with threshold 20 and target 60, on 20 **new** demand paths. Both receive the same path in each evaluation run. The benchmark is also one of the candidates: if it wins, the fresh comparison correctly reports no improvement. The report compares their mean operating results on these new paths. Selecting and evaluating on different paths matters because the winner of a grid search may have benefited from chance on the selection paths. Evaluation outcomes must not be used to adjust the grid; that would turn the fresh check into another selection step.
 
 ## Demand Generation
 
@@ -186,7 +181,7 @@ The mean daily demand of each product is the average of its `units_sold` over th
 
 Future demand is drawn from a Poisson distribution with that mean, independently for every day and product. A Poisson draw is a non-negative whole number that varies from day to day around the average, which suits counts of units sold.
 
-The result is an integer array with one row per simulated day and one column per product, in the same order as the means it is given. Random numbers come from `numpy.random.default_rng(seed)`, NumPy's PCG64 generator, with the seed from `[simulation]` in the configuration. The promotion experiment draws its extra demand from a second stream, `numpy.random.default_rng([seed, 1])`, so the baseline array does not change. The same seed, inputs and NumPy version reproduce the same array. Development and testing used NumPy 2.5.4.
+The result is an integer array with one row per simulated day and one column per product, in the same order as the means it is given. Random numbers come from `numpy.random.default_rng(seed)`, NumPy's PCG64 generator. Policy tuning uses separate seeds for selection and evaluation. The same seed, inputs and NumPy version reproduce the same demand paths. The example outputs were generated with NumPy 2.1.3.
 
 ## Simulation and Measures
 
@@ -200,7 +195,7 @@ Each day, for every product, the simulation does these steps in this order:
 
 Definitions, all money in integer cents:
 
-- Revenue is units sold times the selling price (the day's price during a promotion).
+- Revenue is units sold times the selling price.
 - COGS is units sold times the purchase cost. Unsold stock is not an expense; it is reported as final inventory value, final stock times purchase cost.
 - Holding cost is closing stock times the holding rate, every day.
 - Ordering cost is the fixed order cost on each day and product with an order quantity above zero, including the final day.
@@ -217,9 +212,11 @@ Importing the same files again does not duplicate anything: a product that alrea
 |---|---|
 | `historical_summary.csv` | `product_id, days, units_sold, mean_daily_units, revenue, cost_of_goods_sold, gross_profit` |
 | `daily_simulation.csv` | `run_id, scenario, policy, day, product_id, opening_stock, arrivals, demand, units_sold, lost_sales, closing_stock, order_quantity, revenue, cogs, holding_cost, ordering_cost` |
-| `policy_comparison.csv` | `run_id, scenario, policy, product_id, demand, units_sold, lost_sales, fulfilment_rate, revenue, cogs, gross_profit, holding_cost, ordering_cost, operating_result, final_stock, final_inventory_value, outstanding_order_units`, one row per product and a `SHOP` row per run; with the promotion, two more rows (one per policy) with scenario `promotion_minus_baseline`, product `SHOP`, no `run_id` or `fulfilment_rate`, and every other number equal to promotion minus baseline |
+| `policy_comparison.csv` | `run_id, scenario, policy, product_id, demand, units_sold, lost_sales, fulfilment_rate, revenue, cogs, gross_profit, holding_cost, ordering_cost, operating_result, final_stock, final_inventory_value, outstanding_order_units`, one row per product and a `SHOP` row per run |
+| `tuning_selection.csv` | each candidate threshold and quantity, its mean selection operating result, and whether it was chosen; written only for extension C |
+| `tuning_evaluation.csv` | each fresh evaluation run's shop operating result for the chosen policy and order up to, plus their difference; written only for extension C |
 | `validation_report.txt` | the input checks |
-| `report.txt` | configuration (including costs, policy parameters and the promotion settings), historical sales, results per scenario and policy, recommendation, promotion effect (promotion minus baseline revenue, operating result and lost sales), assumptions and limitations |
+| `report.txt` | configuration, historical sales, policy results, recommendation, assumptions and limitations; extension C includes selection and fresh evaluation means |
 
 ## Input Files and Rounding
 
@@ -245,7 +242,7 @@ If any check fails, nothing is imported or simulated. `validation_report.txt` is
 
 ## Configuration Limits
 
-A key or table that the program does not know is rejected, so a misspelled key such as `curency` is reported instead of being ignored. A `[promotion]` table is checked whenever it is present, and used only when the promotion extension is selected. The configuration is also rejected when a value is outside these limits, which keep runs small and every number within what SQLite can store.
+A key or table that the program does not know is rejected, so a misspelled key such as `curency` is reported instead of being ignored. The configuration is also rejected when a value is outside these limits, which keep runs small and every number within what SQLite can store.
 
 | Setting | Limit |
 |---|---|
@@ -253,7 +250,8 @@ A key or table that the program does not know is rejected, so a misspelled key s
 | seeds | 0 to 2^63 - 1 |
 | thresholds, quantities, targets | at most 1,000,000 |
 | costs | 0 to 1,000,000 EUR |
-| `promotion.demand_multiplier` | at least 1, at most 100 |
+| `policy_tuning` grid | at most 25 candidates |
+| `policy_tuning` runs | 1 to 50 paths for selection and 1 to 50 fresh paths for evaluation |
 
 ## Installation and Usage
 
@@ -280,14 +278,14 @@ To reproduce the demonstration in one step per configuration, run both:
 
 ```bash
 python -m inventory_sim --config config/core.toml run-all
-python -m inventory_sim --config config/promotion.toml run-all
+python -m inventory_sim --config config/policy_tuning.toml run-all
 ```
 
-The results go to `results/core` and `results/promotion`. To reproduce the submitted outputs with the same run ids, delete the `working/` folder first, then run `core.toml` and after it `promotion.toml`.
+The results go to `results/core` and `results/policy_tuning`. The database retains earlier runs, so run ids can differ when a command is repeated.
 
 `summary` and `run-all` also print revenue by category, the best sellers and the saved runs (with units sold, lost sales, revenue and operating result). The best sellers cover the dates given with `--start-date` and `--end-date` (`YYYY-MM-DD`, default all dates; the data covers 2026-01-01 to 2026-03-31), for example `python -m inventory_sim --config config/core.toml --start-date 2026-01-01 --end-date 2026-01-31 summary`. A bad date, or a start date after the end date, is a usage error.
 
-`validate`, `import`, `simulate` and `run-all` check the input CSVs first and write `validation_report.txt` to the configured output directory. With the promotion extension selected, the promoted product ids must also exist in the catalogue, and the discounted price of each promoted product must not fall below its purchase cost.
+`validate`, `import`, `simulate` and `run-all` check the input CSVs first and write `validation_report.txt` to the configured output directory.
 
 | Exit code | Meaning |
 |---|---|
@@ -297,7 +295,7 @@ The results go to `results/core` and `results/promotion`. To reproduce the submi
 | 3 | the database is not initialised or does not hold the input files' data; run `init-db` and `import` |
 | 4 | a file could not be read or written |
 
-Developed and tested with Python 3.12, NumPy 2.5.4 and pytest 9.2.0. The tests also pass on Python 3.11 with NumPy 2.4.6.
+The policy tuning example outputs were generated with Python 3.13.5 and NumPy 2.1.3; the NumPy version used for a run is recorded in its report. The tests also passed previously on Python 3.11 with NumPy 2.4.6.
 
 
 ## Team Contributions
@@ -309,8 +307,8 @@ The code was divided into six sections of similar size along the data flow. Each
 | taiki34 | Configuration | `config.py`, `config/*.toml`, `tests/test_config.py` | Input validation |
 | Francesco Serra | Input validation | `validation.py`, `validation/`, `tests/test_validation_*.py` | Database and SQL |
 | gabriele05pv | Database and SQL | `database.py`, `queries.py`, `schema.sql`, `models.py`, `tests/test_database.py`, `tests/test_queries.py` | Demand, policies and engine |
-| Lev | Demand, policies, engine and commands | `demand.py`, `policies.py`, `engine.py`, `money.py`, `cli.py` and their tests | Measures and promotion |
-| didacbustamante4 | Measures and promotion | `metrics.py`, `scenarios.py`, `extensions/promotion.py` and their tests | Reports |
+| Lev | Demand, policies, engine and commands | `demand.py`, `policies.py`, `engine.py`, `money.py`, `cli.py` and their tests | Measures |
+| didacbustamante4 | Measures and scenarios | `metrics.py`, `scenarios.py` and their tests | Reports |
 | Giada Monticelli | Reports and documents | `reporting.py`, `tests/test_reporting.py`, `docs/design-note.md`, `presentation.ipynb` | Configuration |
 
 What each member did in their section:
@@ -319,18 +317,20 @@ What each member did in their section:
 - **Francesco Serra** wrote the validation of the product and sales files and the validation report, and tested each invalid dataset in `validation/`.
 - **gabriele05pv** wrote the SQLite schema, the imports, the saved runs and the SQL summaries, and checked the historical summary against the supplied reference values.
 - **Lev** wrote the Poisson demand, the two replenishment policies, the daily simulation engine, the money rounding and the command line, and tested the engine against a hand-calculated example.
-- **didacbustamante4** wrote the financial measures, the scenario runner and the promotion demand and prices, and tested that the daily rows add up to the measures.
+- **didacbustamante4** wrote the financial measures and the scenario runner, and tested that the daily rows add up to the measures.
 - **Giada Monticelli** wrote the CSV outputs and the text report with its recommendation, the README, the design note and the presentation notebook.
 
 **Shared design decisions**
 
-- The promotion experiment as the extension.
+- Policy tuning as the extension, using separate demand paths for selection and evaluation.
 - Money as integer cents, with the holding rate required to be a whole number of cents.
 - One demand array per scenario, given to both policies.
 - On a repeated import the file wins over the stored record, and the simulation stops if the database does not match the input files.
 - An order placed on the final day is charged and reported as outstanding, separate from final stock.
 
+Taiki prepared extension C, its tests and the related documentation on a review branch. The group should check and agree on the final contribution record before submission.
+
 
 ## Project Status
 
-The application is complete.
+The core and policy tuning extension are implemented. The extension awaits group review before merging.

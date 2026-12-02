@@ -59,7 +59,7 @@ baseline: fixed_quantity has the higher operating result, by 17.94 EUR. fixed_qu
 ASSUMPTIONS
 - Historical sales equal historical demand; the shop had no shortages in that period.
 - Daily demand per product is an independent Poisson count with the historical daily mean.
-- Prices and purchase costs are constant, except promoted prices during the promotion.
+- Prices and purchase costs are constant throughout a simulation.
 - An order placed at the end of a day arrives the next morning.
 - Unmet demand is lost; it is not carried over to later days.
 - Holding cost is charged on end-of-day stock; the fixed order cost is charged once per product order with a positive quantity.
@@ -67,7 +67,6 @@ ASSUMPTIONS
 - Unsold stock is not an expense; it is reported separately at purchase cost.
 
 LIMITATIONS
-- The results come from one seeded demand path, so they do not measure uncertainty.
-- Demand has no trend, seasonality or correlation between products.
-- Supply is unlimited and the lead time is always one day.
-- The promotion demand multiplier is an assumption from the configuration, not an estimate from data.
+- Without trend, seasonality or correlation, the model may miss demand peaks and products that move together.
+- Unlimited supply and one-day delivery cannot show supplier shortages or late orders.
+- One seeded demand path cannot show how often either policy would win across other demand draws.
