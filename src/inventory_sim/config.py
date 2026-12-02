@@ -138,10 +138,12 @@ def load_config(path: str | Path) -> Config:
     days = _int(simulation, "simulation", "days", 1, MAX_DAYS)
     extension = _choice(_table(data, "extension"), "extension", "selected", EXTENSIONS)
     policy_tuning = None
+    # A [policy_tuning] table is checked even when the extension is not selected, but only
+    # kept when it is.
     if extension == "policy_tuning" or "policy_tuning" in data:
-        policy_tuning = _policy_tuning(_table(data, "policy_tuning"))
-    if extension != "policy_tuning":
-        policy_tuning = None
+        tuning_settings = _policy_tuning(_table(data, "policy_tuning"))
+        if extension == "policy_tuning":
+            policy_tuning = tuning_settings
     currency = "EUR"
     if "currency" in simulation:
         currency = _choice(simulation, "simulation", "currency", ("EUR",))
@@ -206,10 +208,6 @@ def _value(table: dict, where: str, key: str) -> object:
     return table[key]
 
 
-def _non_empty_str(value: object) -> bool:
-    return isinstance(value, str) and value.strip() != ""
-
-
 def _int(table: dict, where: str, key: str, minimum: int,
          maximum: int = MAX_UNITS) -> int:
     value = _value(table, where, key)
@@ -231,7 +229,7 @@ def _number(table: dict, where: str, key: str) -> int | float:
 
 def _string(table: dict, where: str, key: str) -> str:
     value = _value(table, where, key)
-    if not _non_empty_str(value):
+    if not isinstance(value, str) or value.strip() == "":
         raise ConfigError(f"{where}.{key} must be a non-empty string, got {value!r}")
     return value
 
@@ -295,7 +293,8 @@ def _tuning_values(table: dict, key: str, minimum: int) -> tuple[int, ...]:
     if not isinstance(values, list) or not values:
         raise ConfigError(f"policy_tuning.{key} must be a non-empty list of integers")
     for value in values:
-        if not isinstance(value, int) or isinstance(value, bool) or not minimum <= value <= MAX_UNITS:
+        is_integer = isinstance(value, int) and not isinstance(value, bool)
+        if not is_integer or value < minimum or value > MAX_UNITS:
             raise ConfigError(f"policy_tuning.{key} must contain integers from "
                               f"{minimum} to {MAX_UNITS}")
     if len(set(values)) != len(values):
