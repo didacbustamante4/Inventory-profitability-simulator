@@ -94,6 +94,8 @@ sample_outputs/      example outputs of core.toml and policy_tuning.toml (large 
 docs/design-note.md  architecture, inheritance, database structure, assumptions and limitations
 docs/ai-use-statement.md  how AI tools were used and one corrected example
 presentation.ipynb   the five-minute presentation, as a notebook that runs the application
+presentation/        interactive web presentation (React and Three.js); see presentation/README.md
+ml_analysis/         ML surrogate optimisation and tree sensitivity analysis of policy tuning
 ```
 
 
@@ -328,9 +330,9 @@ What each member did in their section:
 - On a repeated import the file wins over the stored record, and the simulation stops if the database does not match the input files.
 - An order placed on the final day is charged and reported as outstanding, separate from final stock.
 
-Taiki prepared extension C, its tests and the related documentation on a review branch. The group should check and agree on the final contribution record before submission.
+Taiki wrote extension C (policy tuning), its tests and the related documentation. Giada added the ML surrogate analysis in `ml_analysis/` and the web presentation in `presentation/`. The group should check and agree on the final contribution record before submission.
 
 
 ## Project Status
 
-The core and policy tuning extension are implemented. The extension awaits group review before merging.
+The core and the policy tuning extension are implemented and merged into `main`.
