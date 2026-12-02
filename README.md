@@ -302,25 +302,26 @@ The policy tuning example outputs were generated with Python 3.13.5 and NumPy 2.
 
 ## Team Contributions
 
-The code was divided into six sections of similar size along the data flow. Each member is responsible for one section and reviewed the next one, so every section was read by two people. How AI tools were used is described in `docs/ai-use-statement.md`.
+The project is organised into five technical work areas. The table describes the proposed final allocation of responsibilities; implementation and review contributions already made are recorded separately below. Reporting and project documentation are shared responsibilities. AI use is described in `docs/ai-use-statement.md`.
 
-| Member | Section responsible for | Files | Reviewed |
-|---|---|---|---|
-| taiki34 | Configuration | `config.py`, `config/*.toml`, `tests/test_config.py` | Input validation |
-| Francesco Serra | Input validation | `validation.py`, `validation/`, `tests/test_validation_*.py` | Database and SQL |
-| gabriele05pv | Database and SQL | `database.py`, `queries.py`, `schema.sql`, `models.py`, `tests/test_database.py`, `tests/test_queries.py` | Demand, policies and engine |
-| Lev | Demand, policies, engine and commands | `demand.py`, `policies.py`, `engine.py`, `money.py`, `cli.py` and their tests | Measures |
-| didacbustamante4 | Measures and scenarios | `metrics.py`, `scenarios.py` and their tests | Reports |
-| Giada Monticelli | Reports and documents | `reporting.py`, `tests/test_reporting.py`, `docs/design-note.md`, `presentation.ipynb` | Configuration |
+| Member(s) | Technical work area | Files |
+|---|---|---|
+| taiki34 | Configuration and Policy Tuning (Extension C) | `config.py`, `config/*.toml`, `extensions/policy_tuning.py` |
+| Francesco Serra and gabriele05pv | Input Validation, Database and SQL | `validation.py`, `validation/`, `database.py`, `queries.py`, `schema.sql`, `models.py` |
+| Lev | Inventory Policies and Simulation Engine | `policies.py`, `engine.py` |
+| didacbustamante4 | Financial Metrics and Application Management | `metrics.py`, `money.py`, `cli.py` |
+| Giada Monticelli | Demand Generation, Scenario Management, Machine Learning and Presentation | `demand.py`, `scenarios.py`, `ml_analysis/`, `presentation/`, `presentation.ipynb` |
 
-What each member did in their section:
+Each work area includes responsibility for its associated tests. The CSV outputs, text report, README and design note are collaborative deliverables; all members contribute to checking and interpreting the results. Giada is responsible for the preparation and implementation of the presentation.
 
-- **taiki34** wrote the loading and checking of the TOML configuration, including the rejection of out-of-range values and of holding rates that are not whole cents, and tested it against edited copies of the shipped files.
-- **Francesco Serra** wrote the validation of the product and sales files and the validation report, and tested each invalid dataset in `validation/`.
-- **gabriele05pv** wrote the SQLite schema, the imports, the saved runs and the SQL summaries, and checked the historical summary against the supplied reference values.
-- **Lev** wrote the Poisson demand, the two replenishment policies, the daily simulation engine, the money rounding and the command line, and tested the engine against a hand-calculated example.
-- **didacbustamante4** wrote the financial measures and the scenario runner, and tested that the daily rows add up to the measures.
-- **Giada Monticelli** wrote the CSV outputs and the text report with its recommendation, the README, the design note and the presentation notebook.
+**Implementation and review contributions**
+
+- **taiki34** implemented configuration loading and validation, Extension C (policy tuning), its tests and related documentation; reviewed input validation.
+- **Francesco Serra** implemented input validation and its tests; reviewed database and SQL.
+- **gabriele05pv** implemented the SQLite schema, imports, saved runs and SQL summaries and checked the historical summary against reference values; reviewed demand, policies and engine.
+- **Lev** implemented Poisson demand, replenishment policies, the simulation engine, money rounding and the CLI, including an independently calculated engine test; reviewed measures.
+- **didacbustamante4** implemented financial measures and the scenario runner and tested their consistency; reviewed reports.
+- **Giada Monticelli** contributed to reporting and documentation and implemented the supplementary ML surrogate optimisation analysis, including simulation-based dataset generation, Random Forest regression, model validation, surrogate-based policy selection, grid-search benchmarking, fresh-path statistical evaluation and tree-count sensitivity analysis. She also implemented the presentation and reviewed configuration.
 
 **Shared design decisions**
 
@@ -330,8 +331,7 @@ What each member did in their section:
 - On a repeated import the file wins over the stored record, and the simulation stops if the database does not match the input files.
 - An order placed on the final day is charged and reported as outstanding, separate from final stock.
 
-Taiki wrote extension C (policy tuning), its tests and the related documentation. Giada added the ML surrogate analysis in `ml_analysis/` and the web presentation in `presentation/`. The group should check and agree on the final contribution record before submission.
-
+The final allocation and contribution record should be confirmed by the group before submission.
 
 ## Project Status
 
